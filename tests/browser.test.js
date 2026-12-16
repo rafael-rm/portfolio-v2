@@ -132,6 +132,48 @@ test('O modo 2D mantém a área de trabalho e o Terminal acessíveis no celular'
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 })
 
+test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e no celular', async (t) => {
+  for (const width of [1366, 320]) {
+    const page = await openPage(t, width)
+    const mobile = width === 320
+    await page.goto(portable + (mobile ? '?lang=en' : '?lang=pt'))
+    const canvas = page.locator('.machine canvas')
+    const bar = page.locator('.machine figcaption')
+    const tilt = bar.locator('[data-mechanism]')
+    const theme = bar.locator('[data-light]')
+    await page.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+    if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
+
+    assert.equal(await bar.locator('button').count(), 3)
+    assert.equal(await bar.locator('[data-wake] + [data-mechanism] + [data-light]').count(), 1)
+    assert.equal(await page.locator('.machine [data-turn]').count(), 0)
+    assert.equal(await tilt.innerText(), '')
+    assert.equal(await tilt.getAttribute('aria-label'), mobile ? 'Tilt' : 'Inclinar')
+    assert(await tilt.locator('svg').isVisible())
+    const left = await tilt.boundingBox()
+    const right = await theme.boundingBox()
+    assert(left.x + left.width <= right.x && right.x + right.width <= width)
+
+    if (mobile) await tilt.tap()
+    else {
+      await bar.locator('[data-wake]').press('Tab')
+      assert(await tilt.evaluate((el) => document.activeElement === el))
+      await tilt.press('Enter')
+    }
+    assert.equal(await tilt.getAttribute('aria-pressed'), 'true')
+    await theme.click()
+    assert(await page.locator('body.night-mode').count())
+    assert.equal(await tilt.getAttribute('aria-pressed'), 'true')
+    if (mobile) await tilt.tap()
+    else await tilt.press('Space')
+    assert.equal(await tilt.getAttribute('aria-pressed'), 'false')
+    await tilt.click()
+    await canvas.press('Home')
+    assert.equal(await tilt.getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.locator('.workspace[open]').count(), 0)
+  }
+})
+
 test('A recuperação do WebGL redesenha a cena ociosa sem clique', async (t) => {
   const p = await openPage(t)
   await p.goto(portable)

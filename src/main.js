@@ -12,15 +12,12 @@ import './styles/desktop.css'
 function home(ui) {
   const { root, t, labels, icon } = ui
   const name = t('Estúdio Linha', 'Line desktop')
-  const on = t('Inclinar', 'Tilt')
-  const off = t('Restaurar', 'Restore')
 
   let night = false
   try {
     night = localStorage.getItem('camadas.theme') === 'dark'
   } catch {}
   const open = t('Abrir computador', 'Open computer')
-  const spin = t('Girar', 'Rotate')
   const rotation = t(
     'Arraste ou use as setas para girar. Home restaura o ângulo.',
     'Drag or use the arrow keys to rotate. Home resets the angle.'
@@ -40,8 +37,7 @@ function home(ui) {
    <canvas tabindex="0" role="button" aria-haspopup="dialog" aria-label="${name}. ${open}. ${labels.api}, Terminal. ${rotation}"></canvas>
    <figcaption>
      <button data-wake aria-haspopup="dialog">${icon('pc', 18)}${open}</button>
-     <button data-mechanism aria-pressed="false"></button>
-     <button data-turn title="${spin}. ${rotation}" aria-label="${spin}">${icon('rotate', 19)}</button>
+     <button data-mechanism disabled aria-pressed="false" aria-label="${t('Inclinar', 'Tilt')}">${icon('tilt', 20)}</button>
      <button data-light></button>
    </figcaption>
  </figure>`,
@@ -65,26 +61,17 @@ function home(ui) {
       localStorage.setItem('camadas.theme', night ? 'dark' : 'light')
     } catch {}
   }
-  let changed = false
   const mechanism = btn('[data-mechanism]')
-  function switchState() {
-    changed = !changed
-    mechanism.setAttribute('aria-pressed', String(changed))
-    mechanism.innerHTML = icon('tilt', 18) + (changed ? off : on)
-    scene?.setState(changed)
+  function setTilt(tilted) {
+    mechanism.setAttribute('aria-pressed', String(tilted))
+    scene?.setState(tilted)
   }
+  mechanism.onclick = () => setTilt(mechanism.getAttribute('aria-pressed') !== 'true')
   function activate(action) {
     scene?.press()
     openDesktop(scene?.screenRect() || figure.getBoundingClientRect(), action)
   }
-  mechanism.innerHTML = icon('tilt', 18) + on
-  mechanism.onclick = switchState
   btn('[data-wake]').onclick = () => activate('desk')
-  let turned = false
-  btn('[data-turn]').onclick = () => {
-    if (scene) scene.spin()
-    else turned = !turned
-  }
   canvas.addEventListener('click', (e) => {
     if (e.detail === 0 || !scene) activate('desk')
   })
@@ -94,6 +81,7 @@ function home(ui) {
       if (!e.repeat) activate('desk')
     } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(e.key)) {
       e.preventDefault()
+      if (e.key === 'Home') setTilt(false)
       scene?.move(e.key)
     }
   })
@@ -107,10 +95,10 @@ function home(ui) {
       console.warn('3D unavailable', error)
     }
     if (scene) {
-      if (changed) scene.setState(true)
-      if (turned) scene.spin()
+      mechanism.disabled = false
       return
     }
+    mechanism.hidden = true
     const fallback = getArt().paint().canvas
     canvas.width = fallback.width
     canvas.height = fallback.height
@@ -123,7 +111,6 @@ function home(ui) {
     }
     figure.classList.add('no-gl')
     canvas.setAttribute('aria-label', open)
-    btn('[data-turn]').hidden = mechanism.hidden = true
   }
 }
 

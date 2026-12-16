@@ -33,3 +33,5 @@ Os testes de navegador usam Playwright Core com o Edge, Chrome ou Chromium insta
 - [scripts/](scripts/) contém o build, o servidor e a validação. [tests/](tests/) contém as verificações de dados e os fluxos de navegador.
 
 Os atalhos GET de Projetos, Sobre mim e Experiência abrem a consulta correspondente. Dentro do computador, percorrer recursos mantém o histórico da página principal. Na API aberta separadamente, Voltar percorre as consultas. Esc fecha primeiro a busca, depois minimiza o programa e, por fim, fecha o computador e devolve o foco ao controle de origem.
+
+No modo 3D, arraste o monitor ou use as setas do teclado para girá-lo. O ícone à esquerda do tema inclina a tela. Acione-o novamente para restaurar a inclinação. Com o foco no monitor, a tecla Home restaura o ângulo e a inclinação iniciais.

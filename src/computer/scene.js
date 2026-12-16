@@ -269,12 +269,6 @@ export function makeScene(canvas, art, activate, { reduced, labels, t }) {
       target.state = on ? 1 : 0
       request()
     },
-    spin() {
-      highlight(null)
-      target.angle = target.angle === model.angle ? -model.angle : model.angle
-      target.tilt = model.elevation
-      request()
-    },
     move(key) {
       highlight(null)
       if (key === 'Home') return reset()
