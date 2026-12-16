@@ -1,0 +1,227 @@
+{
+  "profile": {
+    "name": "Rafael Rodrigues",
+    "focus": {
+      "pt": "Back-end e mensageria",
+      "en": "Back-end and messaging"
+    },
+    "intro": {
+      "pt": "Crio APIs em {stack} na {company}. Nas horas vagas, desenvolvo bibliotecas e ferramentas para outros devs.",
+      "en": "I build APIs in {stack} at {company}. In my spare time, I create libraries and tools for other developers."
+    },
+    "about": {
+      "pt": "Comecei integrando sistemas hospitalares. Depois, trabalhei no agendamento de consultas e na integração com o Reserve with Google. Hoje, separo as regras de negócio das integrações para testar cada parte de forma independente.",
+      "en": "I started out connecting hospital systems. Later I worked on appointment scheduling and the Reserve with Google integration. Today, I keep business rules separate from integrations so I can test each part independently."
+    }
+  },
+  "contact": {
+    "email": "rafael.rmo@outlook.com",
+    "github": "https://github.com/rafael-rm",
+    "linkedin": "https://www.linkedin.com/in/rafael-rodrigues-monteiro/"
+  },
+  "skills": {
+    "languages": ["C#", ".NET", "Python", "SQL", "TypeScript", "JavaScript"],
+    "storage": ["PostgreSQL", "SQL Server", "Redis"],
+    "tools": ["RabbitMQ", "Docker", "Git", "Azure", "AWS"]
+  },
+  "experience": [
+    {
+      "company": "Tryvia",
+      "positions": [
+        {
+          "role": {
+            "pt": "Engenheiro de software",
+            "en": "Software engineer"
+          },
+          "start": "2026-04",
+          "end": null,
+          "description": {
+            "pt": "Desenvolvo serviços de back-end em .NET para a gestão de frotas e operações de transporte na América Latina.",
+            "en": "I develop .NET back-end services for fleet management and transportation operations across Latin America."
+          },
+          "tech": ["C#", ".NET", "RabbitMQ", "PostgreSQL", "Datadog"]
+        }
+      ]
+    },
+    {
+      "company": "Nuria",
+      "positions": [
+        {
+          "role": {
+            "pt": "Desenvolvedor pleno",
+            "en": "Mid-level developer"
+          },
+          "start": "2025-08",
+          "end": "2026-04",
+          "description": {
+            "pt": "Trabalhei no motor de agendamentos do Nuria Appointment e projetei a integração com o Reserve with Google. Também orientei a equipe em práticas de C# e revisão de código.",
+            "en": "I worked on the Nuria Appointment scheduling engine and designed its integration with Reserve with Google. I also mentored the team on C# practices and code reviews."
+          },
+          "tech": ["C#", ".NET", "Azure", "PostgreSQL", "RabbitMQ", "Grafana", "Elasticsearch"]
+        },
+        {
+          "role": {
+            "pt": "Desenvolvedor júnior",
+            "en": "Junior developer"
+          },
+          "start": "2023-09",
+          "end": "2025-07",
+          "description": {
+            "pt": "Ajudei a construir o agendamento online de consultas. Implementei monitoramento com Grafana e Elastic e otimizei o uso de cache com DynamoDB.",
+            "en": "I helped build online appointment scheduling, set up monitoring with Grafana and Elastic, and optimized caching with DynamoDB."
+          },
+          "tech": ["C#", ".NET", "DynamoDB", "PostgreSQL", "Grafana", "Docker"]
+        },
+        {
+          "role": {
+            "pt": "Estagiário de desenvolvimento",
+            "en": "Development intern"
+          },
+          "start": "2023-02",
+          "end": "2023-09",
+          "description": {
+            "pt": "Criei e mantive APIs que conectavam os sistemas de gestão de hospitais a fornecedores de insumos. Investiguei falhas na sincronização de dados entre essas plataformas.",
+            "en": "I built and maintained APIs connecting hospital management systems to suppliers and investigated data synchronization issues between them."
+          },
+          "tech": ["C#", ".NET", "SQL Server", "REST"]
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Hyzen Auth",
+      "id": "hyzen-auth",
+      "kind": "app",
+      "tech": ["C#", ".NET", "JWT", "PostgreSQL"],
+      "summary": {
+        "pt": "Autenticação e permissões para microsserviços.",
+        "en": "Authentication and permissions for microservices."
+      },
+      "description": {
+        "pt": "Um serviço que emite tokens JWT assinados com RS256 e controla permissões por recurso. Usei a arquitetura Onion para separar as regras de acesso dos detalhes de infraestrutura e testar cada parte isoladamente.",
+        "en": "A service that issues RS256-signed JWTs and controls permissions per resource. I used Onion Architecture to separate access rules from infrastructure and test each part independently."
+      },
+      "icon": "layers"
+    },
+    {
+      "name": "Hyzen Languages",
+      "id": "hyzen-languages",
+      "kind": "library",
+      "tech": ["C#", ".NET 8", "NuGet"],
+      "summary": {
+        "pt": "Tradução e detecção de idioma em aplicações .NET.",
+        "en": "Translation and language detection for .NET apps."
+      },
+      "description": {
+        "pt": "A biblioteca detecta o idioma e escolhe uma tradução alternativa quando falta um texto. Para reduzir o custo de processar traduções, implementei a leitura sem alocações de memória.",
+        "en": "This library detects the language and looks up a fallback when a translation is missing. I implemented zero-allocation parsing to keep the cost of reading translations low."
+      },
+      "icon": "globe"
+    },
+    {
+      "name": "Hyzen SDK",
+      "id": "hyzen-sdk",
+      "kind": "library",
+      "tech": ["C#", ".NET", "NuGet", "Azure"],
+      "summary": {
+        "pt": "Armazenamento, segredos e notificações em um SDK.",
+        "en": "Storage, secrets and notifications in one SDK."
+      },
+      "description": {
+        "pt": "Reuni integrações com Cloudflare R2, Azure Vault e serviços de notificação. Padronizei o tratamento de exceções, as novas tentativas e a interrupção temporária de chamadas que falham repetidamente.",
+        "en": "I brought Cloudflare R2, Azure Vault and notifications together. Shared exception handling, retries and circuit breakers let services respond consistently to failures."
+      },
+      "icon": "box"
+    },
+    {
+      "name": "Webhook Sender",
+      "id": "discord-webhook-sender",
+      "kind": "library",
+      "tech": ["C#", ".NET", "NuGet", "Discord API"],
+      "summary": {
+        "pt": "Mensagens com mídia para canais do Discord.",
+        "en": "Rich media messages for Discord channels."
+      },
+      "description": {
+        "pt": "Criei uma interface fluente em .NET para compor mensagens com textos, imagens e campos estruturados. A biblioteca monta o formato esperado pela API de webhooks do Discord.",
+        "en": "I built a fluent .NET interface for composing messages with text, images and structured fields. The library formats these messages for the Discord webhook API."
+      },
+      "icon": "mail"
+    },
+    {
+      "name": "Hyzen Bot",
+      "id": "hyzen-discord-bot",
+      "kind": "app",
+      "tech": ["Python", "Discord.py", "Firebase"],
+      "summary": {
+        "pt": "Bot com sincronização em tempo real para o Discord.",
+        "en": "A Discord bot with real-time synchronization."
+      },
+      "description": {
+        "pt": "Desenvolvi e publiquei um bot para comunidades no Discord. Usei Python e Firebase para manter o estado sincronizado em tempo real. O bot saiu de operação e o código ficou como registro do projeto.",
+        "en": "I built and deployed a bot for Discord communities. Python and Firebase kept its state synchronized in real time. The bot is now retired and its code documents the project."
+      },
+      "icon": "code"
+    },
+    {
+      "name": "Auto Clicker",
+      "id": "hyzen-auto-clicker",
+      "kind": "app",
+      "tech": ["C#", ".NET 8", "Windows Forms"],
+      "summary": {
+        "pt": "Automação de cliques para Windows.",
+        "en": "Click automation for Windows."
+      },
+      "description": {
+        "pt": "Uma aplicação desktop para automatizar cliques. Separei o processamento em segundo plano da interface em Windows Forms para manter a aplicação responsiva durante o uso.",
+        "en": "A desktop application for click automation. I kept background processing separate from the Windows Forms interface to keep the application responsive."
+      },
+      "icon": "play"
+    }
+  ],
+  "certificates": [
+    {
+      "title": {
+        "pt": "Arquitetura Onion no .NET Core",
+        "en": "Onion Architecture in .NET Core"
+      },
+      "issuer": "Udemy",
+      "issued": "2025-01",
+      "id": "UC-a3a053eb-6ce9-4512-a433-dfcfa25f7dd4"
+    },
+    {
+      "title": {
+        "pt": "IA Generativa",
+        "en": "Generative AI"
+      },
+      "issuer": "Santander Open Academy",
+      "issued": "2025-01",
+      "id": "OA-2025-0117000743597"
+    },
+    {
+      "title": {
+        "pt": "C#: entendendo exceções",
+        "en": "C# – Understanding exceptions"
+      },
+      "issuer": "Alura",
+      "issued": "2023-06"
+    },
+    {
+      "title": {
+        "pt": "C# Collections parte 1: Listas, arrays, listas ligadas, dicionários e conjuntos",
+        "en": "C# Collections, part 1 – Lists, arrays, linked lists, dictionaries and sets"
+      },
+      "issuer": "Alura",
+      "issued": "2023-06"
+    },
+    {
+      "title": {
+        "pt": "C#: Aplicando a orientação a objetos",
+        "en": "C# – Applying object-oriented programming"
+      },
+      "issuer": "Alura",
+      "issued": "2023-06"
+    }
+  ]
+}

@@ -1,0 +1,314 @@
+import { profile, labels } from '../components/ui.js'
+
+function gradient(c, y0, y1, colors) {
+  const g = c.createLinearGradient(0, y0, 0, y1)
+  colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color))
+  return g
+}
+function fill(c, colors) {
+  c.fillStyle = gradient(c, 0, 1050, colors)
+  c.fillRect(0, 0, 1680, 1050)
+}
+function glow(c, x, y, r, color) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, color)
+  g.addColorStop(1, color.slice(0, 7) + '00')
+  c.fillStyle = g
+  c.fillRect(x - r, y - r, 2 * r, 2 * r)
+}
+// A continuous ridge with progressively stronger tree silhouettes in the foreground.
+function ridge(c, random, points, top, bottom, end, trees = 0) {
+  c.fillStyle = gradient(c, Math.min(...points.map((p) => p[1])), end, [top, bottom])
+  c.beginPath()
+  c.moveTo(0, end)
+  let n = 1,
+    jag = 0
+  for (let x = 0; x <= 1680; x += 2) {
+    if (x > points[n][0]) n++
+    const [a, lo] = points[n - 1],
+      [b, hi] = points[n]
+    jag = jag * 0.934 + (random() - 0.5) * 6
+    const t = (x - a) / (b - a)
+    // Stop at the waterline even where two slopes meet below lake level.
+    const y = Math.min(end, lo + (hi - lo) * t + jag)
+    c.lineTo(x, y)
+    if (trees && random() < 0.31) {
+      const h = Math.min(trees * (0.24 + random() * 0.76), (end - y) * 1.54)
+      if (h <= 0) continue
+      c.lineTo(x - h * 0.144, Math.min(end, y + 1))
+      c.lineTo(x - h * 0.066, y - h * 0.36)
+      c.lineTo(x - h * 0.105, y - h * 0.34)
+      c.lineTo(x - h * 0.026, y - h * 0.72)
+      c.lineTo(x - h * 0.061, y - h * 0.69)
+      c.lineTo(x, y - h)
+      c.lineTo(x + h * 0.063, y - h * 0.67)
+      c.lineTo(x + h * 0.029, y - h * 0.7)
+      c.lineTo(x + h * 0.112, y - h * 0.32)
+      c.lineTo(x + h * 0.065, y - h * 0.37)
+      c.lineTo(x + h * 0.146, Math.min(end, y + 1))
+    }
+  }
+  c.lineTo(1680, end)
+  c.fill()
+}
+function disc(c, x, y, r, color) {
+  c.fillStyle = color
+  c.beginPath()
+  c.arc(x, y, r, 0, 2 * Math.PI)
+  c.fill()
+}
+function water(c, random, top, colors, xSun, tint) {
+  c.fillStyle = gradient(c, top, 1050, colors)
+  c.fillRect(0, top, 1680, 1050 - top)
+  for (let i = 0; i < 2440; i++) {
+    const t = random(),
+      y = top + (1050 - top) * t
+    const bright = i % 3 === 0
+    const x = bright ? xSun + (random() - 0.5) * (104 + 480 * t) : random() * 1680
+    c.globalAlpha = (0.1 + random() * 0.58) * (bright ? 0.76 : 0.38)
+    c.fillStyle = bright ? tint : '#f4ffff'
+    c.fillRect(x, y, random() * (17 + 60 * t), 0.7 + t * 2.7)
+  }
+  c.globalAlpha = 1
+}
+function flock(c, x, y, tint) {
+  c.strokeStyle = tint
+  for (const [dx, dy, r] of [
+    [-92, 59, 12],
+    [-63, 18, 8],
+    [0, 0, 13],
+    [70, 41, 9],
+    [104, 4, 6],
+  ]) {
+    c.lineWidth = r * 0.208
+    c.beginPath()
+    c.moveTo(x + dx - r, y + dy - r * 0.38)
+    c.quadraticCurveTo(x + dx - r * 0.34, y + dy - r * 0.34, x + dx, y + dy)
+    c.quadraticCurveTo(x + dx + r * 0.26, y + dy - r * 0.57, x + dx + r, y + dy - r * 0.64)
+    c.stroke()
+  }
+}
+function inlet(c, random) {
+  fill(c, ['#17359f', '#7086ed', '#f2a6b2', '#ffd49b', '#6a70d5'])
+  glow(c, 1148, 440, 674, '#ffba6fda')
+  glow(c, 1148, 440, 238, '#ffdfacf7')
+  disc(c, 1148, 440, 89, '#fff9d6')
+  flock(c, 815, 291, '#3a366c')
+  const layer = (...args) => ridge(c, random, ...args)
+  layer(
+    [
+      [0, 306],
+      [266, 468],
+      [547, 369],
+      [740, 512],
+      [846, 461],
+      [1070, 569],
+      [1201, 577],
+      [1392, 448],
+      [1551, 531],
+      [1680, 468],
+    ],
+    '#a57cca',
+    '#ffc8bd',
+    658
+  )
+  layer(
+    [
+      [0, 281],
+      [201, 375],
+      [469, 554],
+      [781, 497],
+      [962, 604],
+      [1256, 626],
+      [1483, 453],
+      [1680, 341],
+    ],
+    '#5362b3',
+    '#bb99cf',
+    660
+  )
+  layer(
+    [
+      [0, 499],
+      [304, 424],
+      [637, 594],
+      [1002, 662],
+      [1160, 670],
+      [1331, 612],
+      [1680, 499],
+    ],
+    '#3b4a98',
+    '#6b71c3',
+    679,
+    24
+  )
+  water(c, random, 679, ['#ffcca7', '#988ddb', '#3f52b5', '#192367'], 1148, '#ffedc4')
+  layer(
+    [
+      [0, 328],
+      [340, 516],
+      [460, 580],
+      [646, 658],
+      [940, 726],
+      [1098, 790],
+      [1466, 662],
+      [1680, 533],
+    ],
+    '#192266',
+    '#3949a1',
+    742,
+    40
+  )
+  layer(
+    [
+      [0, 569],
+      [245, 643],
+      [414, 773],
+      [737, 790],
+      [975, 905],
+      [1390, 1032],
+      [1680, 703],
+    ],
+    '#122560',
+    '#243685',
+    867,
+    64
+  )
+  layer(
+    [
+      [0, 685],
+      [220, 756],
+      [421, 950],
+      [838, 1028],
+      [1277, 1180],
+      [1464, 966],
+      [1680, 727],
+    ],
+    '#0e1745',
+    '#09153f',
+    1160,
+    99
+  )
+}
+
+function surface(width, height) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return canvas.getContext('2d')
+}
+function iconGradient(c, x, y, x1, y1, stops) {
+  const g = c.createLinearGradient(x, y, x1, y1)
+  stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col))
+  return g
+}
+function rect(c, x, y, w, h, r, color) {
+  c.fillStyle = color
+  c.beginPath()
+  c.roundRect(x, y, w, h, r)
+  c.fill()
+}
+
+function drawIcon(c, name) {
+  const api = name === 'api'
+  rect(
+    c,
+    2,
+    2,
+    96,
+    96,
+    23,
+    api
+      ? iconGradient(c, 0, 0, 0, 100, ['#ffffff', '#d0e7ff'])
+      : iconGradient(c, 0, 0, 0, 100, ['#50627b', '#0d182b'])
+  )
+  c.strokeStyle = '#ffffff70'
+  c.lineWidth = 2
+  c.stroke()
+  c.lineCap = 'round'
+  c.lineWidth = 7
+  c.lineJoin = 'round'
+  c.strokeStyle = api ? '#1954f5' : '#f2faff'
+  c.stroke(
+    new Path2D(
+      api ? 'M33 35L17 51L33 66M67 35L83 51L67 66M56 29L44 74' : 'M25 34L43 51L25 68M53 68H76'
+    )
+  )
+}
+export function wallpaper() {
+  let seed = 77
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const c = surface(1680, 1050)
+  c.save()
+  inlet(c, random)
+  c.restore()
+  // Fine dither keeps the sky and polished surfaces smooth on low-depth screens.
+  const pixels = c.getImageData(0, 0, 1680, 1050)
+  const power = 7
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const v = (random() - 0.5) * power
+    for (let k = 0; k < 3; k++) pixels.data[i + k] += v
+  }
+  c.putImageData(pixels, 0, 0)
+  return c.canvas
+}
+export function desktopArt() {
+  const wall = wallpaper()
+  const icons = ['api', 'terminal'].map((name) => {
+    const c = surface(240, 240)
+    c.scale(2.4, 2.4)
+    drawIcon(c, name)
+    return { name, canvas: c.canvas }
+  })
+  function paint() {
+    const W = 1440,
+      H = 850
+    const c = surface(W, H)
+    const cut = Math.max(W / wall.width, H / wall.height)
+    const w = wall.width * cut,
+      h = wall.height * cut
+    c.drawImage(wall, (W - w) * 0.62, (H - h) * 0.5, w, h)
+    {
+      rect(c, 0, 0, W, 48, 0, '#0d164740')
+      c.fillStyle = '#fff'
+      c.font = 'bold 26px Arial'
+      c.fillText(profile.brand, 28, 33)
+      for (let j = 0; j < 4; j++)
+        rect(c, W - 138 + j * 10, 32 - 5 * (j + 1), 6, 5 * (j + 1), 1, '#fff')
+      c.strokeStyle = 'white'
+      c.lineWidth = 3
+      c.beginPath()
+      c.roundRect(W - 73, 10, 36, 22, 3)
+      c.stroke()
+      rect(c, W - 63, 36, 16, 3, 1, 'white')
+    }
+    const size = 128,
+      targets = []
+    icons.forEach(({ canvas, name }, i) => {
+      const x = 169,
+        y = 193 + i * 229
+      c.save()
+      c.shadowBlur = 29
+      c.shadowOffsetY = 6
+      c.shadowColor = '#07164899'
+      c.drawImage(canvas, x - size / 2, y - size / 2, size, size)
+      c.textAlign = 'center'
+      c.fillStyle = '#fff'
+      c.font = 'bold 42px Arial'
+      c.shadowColor = '#061442'
+      c.shadowBlur = 9
+      const caption = labels[name]
+      c.fillText(caption, x, y + size / 2 + 48)
+      c.restore()
+      targets.push({
+        name,
+        x: x / W,
+        y: (y + 22) / H,
+        w: 242 / W,
+        h: (size + 104) / H,
+      })
+    })
+    return { canvas: c.canvas, targets }
+  }
+  return { wall, icons, paint }
+}

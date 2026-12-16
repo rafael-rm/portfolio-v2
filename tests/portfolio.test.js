@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import data from '../portfolio.json' with { type: 'json' }
+import { createProfile, projectList, resources } from '../src/model.js'
+import { validate } from '../scripts/validate.js'
+
+test('O conteúdo publicado é válido em ambos os idiomas', () => {
+  validate(data)
+  for (const lang of ['pt', 'en']) {
+    const profile = createProfile(data, lang)
+    assert.equal(profile.projects.length, data.projects.length)
+    assert.equal(profile.jobs.length, data.experience.flatMap((e) => e.positions).length)
+    assert.deepEqual(profile.skills, [...new Set(Object.values(data.skills).flat())])
+    assert.ok(!profile.intro.includes('{company}'))
+    for (const course of data.certificates)
+      assert(profile.certificates.some((c) => c.title === course.title[lang]))
+  }
+})
+
+test('Um novo cargo alimenta o perfil e a resposta da API sem depender da ordem de cadastro', () => {
+  const changed = structuredClone(data)
+  for (const e of changed.experience)
+    for (const p of e.positions) if (p.end === null) p.end = p.start
+  changed.experience.push({
+    company: 'Exemplo',
+    positions: [
+      {
+        role: { pt: 'Engenheira', en: 'Engineer' },
+        description: { pt: 'Serviços', en: 'Services' },
+        tech: ['Go', 'SQL'],
+        start: '2031-02',
+        end: null,
+      },
+    ],
+  })
+  changed.profile.intro = { pt: '{role} na {company}.', en: '{role} at {company}.' }
+  changed.profile.name = 'Maria Araújo'
+  changed.contact.email = 'maria@example.org'
+  validate(changed)
+  const pt = createProfile(changed, 'pt')
+  const en = createProfile(changed, 'en')
+  assert.equal(pt.intro, 'Engenheira na Exemplo.')
+  assert.equal(en.intro, 'Engineer at Exemplo.')
+  assert.equal(pt.initials, 'MA')
+  assert.equal(pt.jobs[0].when, 'Fev 2031 – presente')
+  assert.equal(en.jobs[0].when, 'Feb 2031 – present')
+  const api = resources(en, (_, eng) => eng, {})
+  const response = api.entries.find((e) => e.path === '/v1/profile').value
+  assert.equal(response.email, changed.contact.email)
+  assert.equal(response.name, changed.profile.name)
+  assert.equal(response.company, 'Exemplo')
+  assert.equal(response.role, en.role)
+  assert.deepEqual(response.stack, ['Go', 'SQL'])
+})
+
+test('Um projeto no JSON gera filtro, rota, repositório e conteúdo bilíngue', () => {
+  const changed = structuredClone(data)
+  const project = {
+    id: 'example-new',
+    name: 'New',
+    kind: 'library',
+    summary: { pt: 'Resumo', en: 'Summary' },
+    description: { pt: 'Texto', en: 'Copy' },
+    tech: ['NewTech'],
+  }
+  changed.projects.push(project)
+  validate(changed)
+  for (const lang of ['pt', 'en']) {
+    const profile = createProfile(changed, lang)
+    assert(profile.technologies.includes('NewTech'))
+    const list = projectList(profile.projects, 'NewTech')
+    assert.equal(list.length, 1)
+    const { repos } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})
+    const repo = repos.find((r) => r.path === list[0].path)
+    assert.equal(repo.label, project.name)
+    assert.equal(repo.description, project.description[lang])
+    assert.equal(repo.value.source, changed.contact.github.replace(/\/$/, '') + '/' + project.id)
+    assert.equal(repo.value.summary, project.summary[lang])
+  }
+})
+
+test('A data e o título do certificado são localizados', () => {
+  const changed = structuredClone(data)
+  changed.certificates = [
+    { issuer: 'School', title: { pt: 'Curso', en: 'Course' }, issued: '2026-10' },
+  ]
+  validate(changed)
+  const pt = createProfile(changed, 'pt')
+  const en = createProfile(changed, 'en')
+  assert.equal(pt.certificates[0].date, 'Out 2026')
+  assert.equal(en.certificates[0].date, 'Oct 2026')
+  assert.equal(en.certificates[0].title, 'Course')
+})
+test('Conteúdo incompleto, link inseguro e rota duplicada impedem a publicação', () => {
+  const changed = structuredClone(data)
+  changed.projects = [
+    {
+      id: 'new',
+      name: 'Test',
+      kind: 'app',
+      summary: { pt: 'Teste' },
+      description: { pt: 'Texto', en: 'Text' },
+      tech: ['Tool'],
+    },
+  ]
+  assert.throws(() => validate(changed), /summary\.en/)
+  changed.projects[0].summary.en = 'Test'
+  changed.projects.push(changed.projects[0])
+  assert.throws(() => validate(changed), /\.id/)
+  changed.projects = []
+  changed.contact.github = 'javascript:void(0)'
+  assert.throws(() => validate(changed), /contact\.github/)
+})
+
+test('Os atalhos do E4 apontam para os dados do perfil nos dois idiomas', () => {
+  for (const lang of ['pt', 'en']) {
+    const profile = createProfile(data, lang)
+    const { sections } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})
+    const route = (id) => sections.find((section) => section.id === id)
+    assert.equal(route('perfil').path, '/v1/profile')
+    assert.equal(route('perfil').value.name, profile.name)
+    assert.equal(route('projetos').path, '/v1/projects')
+    assert.deepEqual(route('projetos').value, projectList(profile.projects))
+    assert.equal(route('experiencia').path, '/v1/experience')
+    assert.deepEqual(
+      route('experiencia').value.map((job) => job.work),
+      profile.jobs.map((job) => job.description)
+    )
+  }
+})

@@ -1,0 +1,19 @@
+{
+  "name": "personal-portfolio-v2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/site.js --dev 5177",
+    "build": "node scripts/site.js",
+    "test": "node --test tests/portfolio.test.js"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

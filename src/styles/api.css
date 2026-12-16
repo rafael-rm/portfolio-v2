@@ -1,0 +1,815 @@
+.api {
+  --paper: #191822;
+  --ink: #f6f5ff;
+  --muted: #b7b6c9;
+  --action: #c0aeff;
+  --on-action: #191822;
+  --panel: #23222f;
+  --line: #353442;
+  --width: clamp(240px, 20vw, 325px);
+  --mono: Jet, monospace;
+}
+.api-side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  overflow-y: auto;
+  width: var(--width);
+  padding: 0 1.7vw 40px;
+  background: #1f1e2b;
+  border-right: 1px solid var(--line);
+}
+.brand-api,
+.mobile-api {
+  height: 72px;
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: -0.05em;
+}
+.brand-api svg,
+.mobile-api svg {
+  color: #be9fff;
+  stroke-width: 2.4;
+}
+.api-side [data-search] {
+  background: #2a2939;
+  border: 1px solid #3b394c;
+  color: #ceccde;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  width: 100%;
+}
+.api kbd {
+  margin-left: auto;
+  background: #211f2e;
+  border-radius: 5px;
+  padding: 1px 6px;
+  line-height: 1.7;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.api nav,
+.api-search #matches {
+  display: grid;
+  gap: 3px;
+  margin-top: 16px;
+}
+.api nav b {
+  margin: 18px 12px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  color: #acabc2;
+  font-weight: 600;
+}
+.api nav a,
+.api-search a {
+  justify-content: flex-start;
+  padding: 9px 12px;
+  gap: 13px;
+  border-radius: 8px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.api :is(nav, .api-search) a:hover {
+  background: #ffffff0d;
+  text-decoration: none;
+}
+.api nav [aria-current='page'] {
+  color: #d2bfff;
+  background: #393254;
+}
+.doc {
+  margin-left: var(--width);
+}
+.api-bar,
+.api-bar div {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.api-bar {
+  height: 72px;
+  border-bottom: 1px solid var(--line);
+  padding-inline: 4vw;
+  font-size: 15px;
+}
+.api-bar div {
+  gap: 12px;
+  color: var(--muted);
+  margin-right: auto;
+}
+.api-bar b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.api-bar .mobile-api,
+.api-bar [data-search] {
+  display: none;
+}
+.doc main {
+  width: min(86%, 1010px);
+  margin: auto;
+  padding: clamp(22px, 3.2vh, 42px) 0 48px;
+}
+.api-hero {
+  display: grid;
+  grid-template-columns: 1fr 22%;
+  gap: 3%;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.api-hero h1 {
+  font-size: clamp(40px, 4.15vw, 68px);
+  letter-spacing: -0.064em;
+}
+.api-hero p {
+  margin-top: 16px;
+  font-size: clamp(16px, 1.3vw, 20px);
+  color: var(--muted);
+  max-width: 53ch;
+}
+.api-art {
+  width: 100%;
+}
+.endpoint,
+.response > div,
+.endpoint label {
+  display: flex;
+  align-items: center;
+}
+.endpoint,
+.response {
+  background: var(--panel);
+  border-radius: 13px;
+  border: 1px solid #413f54;
+}
+.endpoint {
+  padding: 10px 10px 10px 20px;
+  gap: 16px;
+  font: 500 16px var(--mono);
+}
+.endpoint span,
+.status {
+  color: #85e2c1;
+  font: 650 14px var(--mono);
+}
+.endpoint label {
+  gap: 14px;
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.endpoint label:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+}
+.endpoint select {
+  cursor: pointer;
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  color: var(--ink);
+  background: var(--paper);
+}
+.endpoint button {
+  margin-left: auto;
+  padding: 12px 22px;
+  background: var(--action);
+  color: var(--paper);
+  border-radius: 7px;
+  font:
+    650 15px DM,
+    sans-serif;
+}
+.endpoint button:hover {
+  background: #d5c8ff;
+}
+.endpoint button:focus-visible {
+  outline-color: var(--action);
+}
+.response {
+  margin-top: 18px;
+  overflow: hidden;
+  background: #1e1d29;
+}
+.response > div {
+  background: #272634;
+  padding: 14px 24px;
+  gap: 18px;
+  font-size: 15px;
+}
+.response button {
+  margin-left: auto;
+  color: #d2d0de;
+  font-size: 14px;
+}
+.response .status {
+  font-size: 12px;
+  font-weight: 500;
+  background: #24403e;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+.response pre {
+  font: clamp(13px, 1.05vw, 16px)/1.68 var(--mono);
+  padding: 16px 24px;
+  overflow: auto;
+  max-height: 480px;
+}
+.response pre div {
+  display: flex;
+}
+.response i {
+  color: #9993af;
+  min-width: 2ch;
+  margin-right: 24px;
+  user-select: none;
+  font-style: normal;
+  text-align: right;
+}
+.response code {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.key {
+  color: var(--action);
+}
+.str {
+  color: #ffba93;
+}
+.offline {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 12px 0 24px;
+}
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.related h2 {
+  font-size: 24px;
+  margin-bottom: 10px;
+  width: 100%;
+}
+.related a {
+  padding: 10px 16px;
+  background: #2a273c;
+  border-radius: 8px;
+  color: #cebfff;
+  font-weight: 500;
+}
+.related .jobs {
+  width: 100%;
+}
+.api-search input {
+  padding: 14px;
+  border: 1px solid #ada7c7;
+  border-radius: 8px;
+  color: inherit;
+  width: 100%;
+}
+@media (max-width: 990px) {
+  .api-side {
+    display: none;
+  }
+  .api-bar .mobile-api,
+  .api-bar [data-search],
+  .api-bar .menu {
+    display: flex;
+  }
+  .api-bar .mobile-api {
+    margin-right: auto;
+  }
+  .api-bar div,
+  .api-bar span,
+  .api-bar kbd,
+  .api-bar a:not(.mobile-api) {
+    display: none;
+  }
+  .doc {
+    margin: 0;
+  }
+  .doc main {
+    width: 90%;
+  }
+}
+@media (max-width: 620px) {
+  .api-bar {
+    gap: 16px;
+    height: 68px;
+  }
+  .api-bar .mobile-api {
+    font-size: 18px;
+    gap: 8px;
+  }
+  .api-hero {
+    display: block;
+    position: relative;
+    margin-bottom: 24px;
+  }
+  .api-hero h1 {
+    font-size: clamp(31px, 8.6vw, 48px);
+    width: 72%;
+  }
+  .api-art {
+    position: absolute;
+    top: -1.2em;
+    right: -2%;
+    width: 29%;
+  }
+  .api-hero p {
+    font-size: 16px;
+    line-height: 1.5;
+    margin-top: 28px;
+  }
+  .endpoint {
+    font-size: 13px;
+    gap: 10px;
+    padding: 8px 8px 8px 12px;
+  }
+  .endpoint span {
+    font-size: 12px;
+  }
+  .endpoint label {
+    gap: 6px;
+  }
+  .endpoint button {
+    padding: 11px;
+    font-size: 13px;
+  }
+  .response > div {
+    padding: 13px 16px;
+  }
+  .response pre {
+    padding: 14px 10px 14px 6px;
+    font-size: 12px;
+  }
+  .response i {
+    margin-right: 10px;
+  }
+  .response button span {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .api-bar {
+    gap: 10px;
+  }
+  .api-bar .mobile-api {
+    font-size: 16px;
+  }
+  .endpoint button svg {
+    display: none;
+  }
+}
+
+.api .api-bar .return-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--action);
+}
+.api .api-bar .api-shell-link {
+  color: var(--action);
+}
+.api-bar {
+  gap: clamp(12px, 1.8vw, 28px);
+}
+.endpoint b {
+  font-weight: 500;
+}
+.response > div {
+  padding-block: 0;
+  gap: 20px;
+}
+.response [data-mode] {
+  margin: 0;
+  position: relative;
+  padding: 14px 0;
+  color: var(--muted);
+}
+.response [data-mode][aria-pressed='true'] {
+  color: #d9caff;
+  font-weight: 650;
+}
+.response [data-mode][aria-pressed='true']::after {
+  content: '';
+  background: var(--action);
+  position: absolute;
+  height: 2px;
+  inset: auto 0 0;
+}
+.response [data-copy] {
+  min-height: 40px;
+}
+.response [data-copy]:hover,
+.response [data-mode]:hover {
+  color: white;
+}
+.offline textarea {
+  display: block;
+  background: var(--panel);
+  color: #fff;
+  width: 100%;
+  padding: 12px;
+}
+.read-view {
+  padding: 26px;
+  max-height: 480px;
+  overflow: auto;
+}
+.read-view h2 {
+  font-size: 24px;
+  margin-bottom: 16px;
+}
+.read-view p {
+  font-size: 17px;
+  color: #dcdbe9;
+  margin: 8px 0;
+}
+.read-view .socials,
+.read-view .tags {
+  margin-top: 18px;
+}
+.read-view a,
+.read-view .socials {
+  color: var(--action);
+}
+.read-view .item {
+  padding: 14px 0;
+  display: block;
+  color: var(--muted);
+}
+.read-view .item b {
+  display: block;
+  color: var(--action);
+  font-size: 18px;
+}
+.read-view .jobs summary {
+  grid-template-columns: 1.15fr 0.7fr 1.6fr 24px;
+}
+.read-view .jobs details > div {
+  padding-left: 0;
+}
+.params {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.params button {
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+  font-size: 14px;
+  border-radius: 6px;
+}
+.params button[aria-pressed='true'] {
+  color: var(--action);
+  background: #393254;
+}
+.api .api-side nav {
+  gap: 2px;
+}
+.api .api-side nav a {
+  padding-block: clamp(5px, 0.76vh, 9px);
+}
+.api .api-side nav b {
+  margin-top: 12px;
+}
+.api-side {
+  scrollbar-width: thin;
+  scrollbar-color: #47435d transparent;
+}
+.api .mobile-menu nav {
+  justify-items: stretch;
+}
+.api .mobile-menu {
+  padding-top: 16px;
+}
+.api-art {
+  filter: drop-shadow(0 12px 29px #7e60eb24);
+}
+@media (max-width: 1130px) {
+  .api .api-bar .api-shell-link span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .read-view {
+    padding: 16px;
+  }
+  .read-view .jobs summary {
+    grid-template-columns: 1fr 22px;
+  }
+  .response > div {
+    gap: 13px;
+    padding-inline: 14px;
+  }
+  .response [data-mode] {
+    font-size: 13px;
+  }
+  .api .api-bar:has(.return-link) .mobile-api {
+    font-size: 0;
+    margin-right: auto;
+  }
+  .api .api-bar:has(.return-link) .mobile-api svg {
+    width: 26px;
+  }
+  .api-hero h1 {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 385px) {
+  .response [data-mode] svg {
+    display: none;
+  }
+  .response .status {
+    padding-inline: 4px;
+  }
+}
+
+.api nav b span {
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--action);
+}
+.api nav a[aria-current='page'] {
+  font-weight: 600;
+}
+.api nav a[aria-current='page']:after {
+  content: '';
+  background: currentColor;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  margin-left: auto;
+}
+.api-search #matches {
+  max-height: 48dvh;
+  overflow: auto;
+}
+.api-search #matches .highlight {
+  background: #393254;
+  color: #f1e7ff;
+}
+.api [data-search]:hover {
+  color: var(--action);
+  border-color: var(--action);
+}
+.api .str a {
+  color: #9ee9d5;
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-color: #6e9a8e88;
+}
+.api .str a:hover {
+  color: #fff;
+  text-decoration-color: var(--ink);
+}
+.api .related[hidden] {
+  display: none;
+}
+.api .related:empty {
+  display: none;
+}
+.api .response [data-save] {
+  margin-left: auto;
+  min-height: 40px;
+}
+.api .response [data-copy] {
+  margin-left: 0;
+}
+.api .response [data-save]:hover {
+  color: white;
+}
+.api .response pre,
+.api .read-view {
+  scrollbar-color: #5f587d transparent;
+  scrollbar-width: thin;
+}
+.api .response pre > div:hover {
+  background: #29283a;
+}
+.api .read-view .mail-tools {
+  margin-top: 12px;
+}
+.api .read-view .item + .item {
+  border-top: 1px solid var(--line);
+}
+.api .read-view .item:hover {
+  text-decoration: none;
+  color: #fff;
+}
+.api .api-hero {
+  position: relative;
+}
+@media (max-width: 620px) {
+  .api .api-hero h1 {
+    display: flex;
+    align-items: center;
+    min-height: 21vw;
+  }
+  .api .api-hero p {
+    margin-top: 12px;
+  }
+  .api .api-art {
+    top: 0;
+  }
+  .api-bar .mobile-api {
+    height: auto;
+  }
+  .api .response > div {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+  .api .response pre {
+    max-height: 56svh;
+  }
+  .api .params {
+    gap: 5px;
+  }
+  .api .params button {
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+}
+@media (max-width: 990px) {
+  .api .api-bar .api-shell-link {
+    display: flex;
+  }
+}
+@media (max-width: 380px) {
+  .api .api-bar .api-shell-link {
+    display: none;
+  }
+  .api .api-bar {
+    gap: 11px;
+  }
+}
+
+@media (min-width: 1850px) {
+  .api {
+    --width: clamp(325px, 16vw, 380px);
+  }
+  .api-side {
+    padding-inline: 28px;
+  }
+  .api .api-side nav a {
+    font-size: 17px;
+    padding-block: 10px;
+  }
+  .api-bar {
+    font-size: 16px;
+  }
+  .doc main {
+    width: min(80%, 1190px);
+    padding-top: clamp(44px, 5vh, 80px);
+  }
+  .api-hero h1 {
+    font-size: 74px;
+  }
+  .api-hero p {
+    font-size: 22px;
+  }
+  .api-hero {
+    margin-bottom: 36px;
+  }
+  .response pre {
+    padding: 24px 30px;
+    font-size: 17px;
+    line-height: 1.78;
+  }
+  .response > div {
+    padding-block: 3px;
+  }
+  .related h2 {
+    font-size: 27px;
+  }
+  .offline {
+    margin: 16px 0 32px;
+  }
+  .endpoint {
+    padding: 12px 12px 12px 24px;
+    font-size: 17px;
+  }
+}
+
+.api .api-bar .return-link {
+  flex-shrink: 0;
+}
+.api .api-bar .return-link:hover {
+  text-underline-offset: 4px;
+}
+.api .api-bar [data-search],
+.api .api-bar .menu {
+  min-width: 30px;
+  min-height: 40px;
+}
+.api .api-search {
+  max-width: 560px;
+}
+.api .offline {
+  margin-bottom: 22px;
+}
+.api .params button {
+  min-height: 36px;
+}
+.api .response button {
+  min-width: 28px;
+}
+.api .api-hero > div,
+.api .api-bar div,
+.api .doc,
+.api .endpoint label {
+  min-width: 0;
+}
+.api .response code {
+  min-width: 0;
+}
+.api .response .status,
+.api .api-shell-link,
+.api .api-bar .lang {
+  white-space: nowrap;
+}
+.api .read-view .jobs span {
+  font-size: 13px;
+}
+.api .read-view .jobs strong {
+  font-size: 20px;
+}
+.api .read-view .jobs b {
+  font-size: 16px;
+}
+.api .read-view .jobs summary {
+  gap: 6px;
+}
+@media (max-width: 1150px) {
+  .api .api-bar {
+    gap: 14px;
+    padding-inline: 3vw;
+  }
+  .api .api-bar div {
+    font-size: 14px;
+    gap: 6px;
+  }
+}
+@media (max-width: 990px) {
+  .api .api-bar .mobile-api {
+    height: 44px;
+  }
+  .api .api-bar {
+    gap: 16px;
+  }
+  .api .api-bar .api-shell-link {
+    display: flex;
+  }
+  .api .api-bar .api-shell-link,
+  .api .api-bar .return-link {
+    min-height: 42px;
+  }
+}
+@media (max-width: 520px) {
+  .api .api-bar {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .api .api-bar .return-link {
+    font-size: 14px;
+  }
+  .api .api-bar .api-shell-link {
+    min-width: 26px;
+  }
+  .api .api-bar:has(.return-link) .mobile-api {
+    margin-right: 0;
+  }
+  .api .endpoint button {
+    flex: none;
+  }
+  .api .api-search {
+    padding: 18px;
+  }
+  .api .response [data-mode] {
+    gap: 5px;
+  }
+  .api .params button {
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 360px) {
+  .api .response > div {
+    gap: 8px;
+    padding-inline: 9px;
+  }
+  .api .api-bar .mobile-api {
+    display: none;
+  }
+}
