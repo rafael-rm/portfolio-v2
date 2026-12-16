@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { reduced, labels, t } from '../components/ui.js'
 import { buildMonitor } from './monitor.js'
 const clamp = T.MathUtils.clamp
 function lighting(scene) {
@@ -50,7 +49,7 @@ function lighting(scene) {
   scene.environmentIntensity = 0.66
 }
 const ease = (x) => x * x * (3 - 2 * x)
-export function makeScene(canvas, art, activate) {
+export function makeScene(canvas, art, activate, { reduced, labels, t }) {
   const context = canvas.getContext('webgl2', {
     alpha: true,
     antialias: true,
@@ -168,6 +167,8 @@ export function makeScene(canvas, art, activate) {
     painter.setSize(Math.round(w * scale), Math.round(h * scale), false)
     paint()
   }
+  // Three.js restores GPU resources first. An idle scene still needs a fresh frame.
+  canvas.addEventListener('webglcontextrestored', request)
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   resize()

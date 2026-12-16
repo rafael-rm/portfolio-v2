@@ -82,15 +82,35 @@ test('Um projeto no JSON gera filtro, rota, repositório e conteúdo bilíngue',
 test('A data e o título do certificado são localizados', () => {
   const changed = structuredClone(data)
   changed.certificates = [
-    { issuer: 'School', title: { pt: 'Curso', en: 'Course' }, issued: '2026-10' },
+    { issuer: 'School', title: { pt: 'Curso', en: 'Course' }, issuedAt: '2026-10' },
   ]
   validate(changed)
   const pt = createProfile(changed, 'pt')
   const en = createProfile(changed, 'en')
-  assert.equal(pt.certificates[0].date, 'Out 2026')
-  assert.equal(en.certificates[0].date, 'Oct 2026')
+  assert.equal(pt.certificates[0].issuedAtLabel, 'Out 2026')
+  assert.equal(en.certificates[0].issuedAtLabel, 'Oct 2026')
   assert.equal(en.certificates[0].title, 'Course')
 })
+
+test('A API mantém issuedAt no formato AAAA-MM, em ordem decrescente', () => {
+  const changed = structuredClone(data)
+  const course = { issuer: 'School', title: { pt: 'Curso', en: 'Course' } }
+  changed.certificates = [
+    { ...course, issuedAt: '2023-06' },
+    { ...course, issuedAt: '2025-01' },
+  ]
+  validate(changed)
+  const profile = createProfile(changed, 'en')
+  const { sections } = resources(profile, (_, en) => en, {})
+  const certificates = sections.find((entry) => entry.path === '/v1/certificates')
+  assert.deepEqual(certificates.value, [
+    { title: 'Course', issuer: 'School', issuedAt: '2025-01' },
+    { title: 'Course', issuer: 'School', issuedAt: '2023-06' },
+  ])
+  changed.certificates[0].issuedAt = '2025-13'
+  assert.throws(() => validate(changed), /certificates\[0\]\.issuedAt/)
+})
+
 test('Conteúdo incompleto, link inseguro e rota duplicada impedem a publicação', () => {
   const changed = structuredClone(data)
   changed.projects = [
@@ -127,4 +147,71 @@ test('Os atalhos do E4 apontam para os dados do perfil nos dois idiomas', () => 
       profile.jobs.map((job) => job.description)
     )
   }
+})
+
+test('Sem vínculo ativo, a apresentação e a API não atribuem um empregador atual', () => {
+  const changed = structuredClone(data)
+  for (const company of changed.experience) {
+    for (const job of company.positions) if (job.end === null) job.end = job.start
+  }
+  validate(changed)
+  for (const lang of ['pt', 'en']) {
+    const profile = createProfile(changed, lang)
+    assert.equal(profile.company, null)
+    assert.ok(profile.jobs.every((job) => job.end))
+    assert.ok(!profile.intro.includes(profile.jobs[0].company))
+    assert.ok(!profile.intro.includes('{'))
+    assert.ok(!profile.intro.includes('null'))
+    const { sections } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})
+    const api = sections.find((entry) => entry.id === 'perfil')
+    assert.equal(api.value.company, null)
+    assert.equal(api.description, profile.intro)
+    assert.deepEqual(profile.stack, profile.jobs[0].tech)
+  }
+})
+
+test('A validação rejeita meses de tipo incorreto antes de ordenar os dados', () => {
+  const changed = structuredClone(data)
+  changed.certificates = [
+    { title: { pt: 'Curso', en: 'Course' }, issuer: 'School', issuedAt: ['2025-01'] },
+  ]
+  assert.throws(() => validate(changed), /certificates\[0\]\.issuedAt/)
+  changed.certificates = []
+  changed.experience[0].positions[0].start = ['2020-01']
+  assert.throws(() => validate(changed), /positions\[0\]\.start/)
+})
+
+test('Os campos traduzidos só aceitam marcadores conhecidos e completos', () => {
+  const changed = structuredClone(data)
+  changed.profile.intro.en = 'Work at {employer}'
+  assert.throws(() => validate(changed), /profile\.intro\.en.*employer/)
+  changed.profile.intro.en = 'I use {stack}'
+  changed.profile.introWithoutCompany.pt = 'Trabalho na {company}'
+  assert.throws(() => validate(changed), /introWithoutCompany\.pt/)
+  changed.profile.introWithoutCompany.pt = 'Crio {stack'
+  assert.throws(() => validate(changed), /introWithoutCompany\.pt/)
+})
+
+test('Links HTTPS podem apontar à raiz, mas o perfil do GitHub exige o usuário', () => {
+  const changed = structuredClone(data)
+  changed.projects = [
+    {
+      id: 'example',
+      kind: 'app',
+      name: 'Example',
+      summary: { pt: 'Breve', en: 'Brief' },
+      description: { pt: 'Algo', en: 'Something' },
+      tech: ['JS'],
+      url: 'https://example.com/',
+    },
+  ]
+  validate(changed)
+  assert.equal(createProfile(changed, 'pt').projects[0].url, 'https://example.com/')
+  for (const url of ['http://example.com', 'https://', 'invalid', '']) {
+    changed.projects[0].url = url
+    assert.throws(() => validate(changed), /projects\[0\]\.url/)
+  }
+  changed.projects = []
+  changed.contact.github = 'https://github.com/'
+  assert.throws(() => validate(changed), /contact\.github/)
 })

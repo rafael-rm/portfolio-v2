@@ -1,5 +1,3 @@
-import { profile, labels } from '../components/ui.js'
-
 function gradient(c, y0, y1, colors) {
   const g = c.createLinearGradient(0, y0, 0, y1)
   colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color))
@@ -252,7 +250,7 @@ export function wallpaper() {
   c.putImageData(pixels, 0, 0)
   return c.canvas
 }
-export function desktopArt() {
+export function desktopArt({ profile, labels }) {
   const wall = wallpaper()
   const icons = ['api', 'terminal'].map((name) => {
     const c = surface(240, 240)
@@ -310,5 +308,5 @@ export function desktopArt() {
     })
     return { canvas: c.canvas, targets }
   }
-  return { wall, icons, paint }
+  return { wall, icons, paint, initials: profile.initials }
 }

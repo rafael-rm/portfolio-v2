@@ -9,6 +9,10 @@
       "pt": "Crio APIs em {stack} na {company}. Nas horas vagas, desenvolvo bibliotecas e ferramentas para outros devs.",
       "en": "I build APIs in {stack} at {company}. In my spare time, I create libraries and tools for other developers."
     },
+    "introWithoutCompany": {
+      "pt": "Desenvolvo APIs em {stack}. Nas horas vagas, crio bibliotecas e ferramentas para outros devs.",
+      "en": "I build APIs in {stack}. In my spare time, I create libraries and tools for other developers."
+    },
     "about": {
       "pt": "Comecei integrando sistemas hospitalares. Depois, trabalhei no agendamento de consultas e na integração com o Reserve with Google. Hoje, separo as regras de negócio das integrações para testar cada parte de forma independente.",
       "en": "I started out connecting hospital systems. Later I worked on appointment scheduling and the Reserve with Google integration. Today, I keep business rules separate from integrations so I can test each part independently."
@@ -187,7 +191,7 @@
         "en": "Onion Architecture in .NET Core"
       },
       "issuer": "Udemy",
-      "issued": "2025-01",
+      "issuedAt": "2025-01",
       "id": "UC-a3a053eb-6ce9-4512-a433-dfcfa25f7dd4"
     },
     {
@@ -196,7 +200,7 @@
         "en": "Generative AI"
       },
       "issuer": "Santander Open Academy",
-      "issued": "2025-01",
+      "issuedAt": "2025-01",
       "id": "OA-2025-0117000743597"
     },
     {
@@ -205,7 +209,7 @@
         "en": "C# – Understanding exceptions"
       },
       "issuer": "Alura",
-      "issued": "2023-06"
+      "issuedAt": "2023-06"
     },
     {
       "title": {
@@ -213,7 +217,7 @@
         "en": "C# Collections, part 1 – Lists, arrays, linked lists, dictionaries and sets"
       },
       "issuer": "Alura",
-      "issued": "2023-06"
+      "issuedAt": "2023-06"
     },
     {
       "title": {
@@ -221,7 +225,7 @@
         "en": "C# – Applying object-oriented programming"
       },
       "issuer": "Alura",
-      "issued": "2023-06"
+      "issuedAt": "2023-06"
     }
   ]
 }

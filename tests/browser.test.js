@@ -1,0 +1,232 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+import data from '../portfolio.json' with { type: 'json' }
+
+const portable = new URL('../index.html', import.meta.url).href
+const web = 'https://portfolio.test/'
+let browser
+before(async () => {
+  const executablePath =
+    process.env.CHROMIUM_PATH ||
+    [
+      'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/usr/bin/google-chrome',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+    ].find((file) => existsSync(file))
+  browser = await chromium.launch({ headless: true, executablePath })
+})
+after(async () => browser?.close())
+
+async function openPage(t, width = 1366) {
+  const page = await browser.newPage({
+    viewport: { width, height: 850 },
+    hasTouch: width < 600,
+    reducedMotion: 'reduce',
+  })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.setDefaultTimeout(10000)
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  return page
+}
+
+async function noWebGL(page) {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+      return kind === 'webgl2' ? null : get.call(this, kind, ...options)
+    }
+  })
+}
+
+// Serve the static output under a subpath, without opening a port or accessing the network.
+async function serveSite(page) {
+  const requests = []
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    const file =
+      url.pathname.replace(/^\/portfolio\//, '').replace(/\/$/, '/index.html') || 'index.html'
+    if (
+      url.origin !== 'https://portfolio.test' ||
+      !/^((en\/)?index\.html|assets\/[\w.-]+)$/.test(file)
+    )
+      return route.abort()
+    requests.push(file)
+    return route.fulfill({ path: fileURLToPath(new URL('../dist/' + file, import.meta.url)) })
+  })
+  return requests
+}
+
+test('Os atalhos GET mantêm o histórico e o foco na página de origem', async (t) => {
+  const p = await openPage(t)
+  await noWebGL(p)
+  await p.goto(portable + '?lang=pt#projetos')
+  await p.locator('.machine.no-gl').waitFor()
+  const historyLength = () => p.evaluate(() => history.length)
+  const size = await historyLength()
+  const frame = p.frameLocator('iframe[src*="view=api"]')
+  const route = frame.locator('.endpoint b')
+  for (const [id, path] of [
+    ['projetos', 'projects'],
+    ['perfil', 'profile'],
+    ['experiencia', 'experience'],
+  ]) {
+    const trigger = p.locator('.route-link[href$="#' + id + '"]')
+    await trigger.press('Enter')
+    await frame.locator('.endpoint select').waitFor()
+    assert.equal(await route.innerText(), '/v1/' + path)
+    await frame.locator('.api-side nav a[href="#certificados"]').click()
+    assert.equal(await route.innerText(), '/v1/certificates')
+    await frame.locator('.endpoint select').selectOption('projetos')
+    assert(await frame.locator('[data-save]').isDisabled())
+    assert(await frame.locator('[data-copy]').isDisabled())
+    await frame.locator('#run').click()
+    assert(await frame.locator('[data-save]').isEnabled())
+    if (data.projects.length) {
+      await frame.locator('pre code a').first().click()
+      assert.equal(await route.innerText(), '/v1/projects/' + data.projects[0].id)
+    }
+    await frame.locator('.api-side [data-search]').click()
+    const search = frame.getByRole('dialog')
+    const term = search.getByRole('combobox', { name: 'Buscar' })
+    await term.fill('semresultado123')
+    assert.equal(await term.getAttribute('aria-activedescendant'), null)
+    await term.fill('/v1/')
+    await term.press('ArrowDown')
+    const active = await term.getAttribute('aria-activedescendant')
+    assert.equal(active, await search.getByRole('option', { selected: true }).getAttribute('id'))
+    await term.press('Enter')
+    assert.equal(await route.innerText(), '/v1/projects')
+    await frame.locator('.endpoint select').focus()
+    await p.keyboard.press('Escape')
+    await p.locator('.workspace[open]:not(.working)').waitFor()
+    await p.keyboard.press('Escape')
+    await p.locator('.workspace[open]').waitFor({ state: 'detached' })
+    assert.equal(await historyLength(), size)
+    assert(await trigger.evaluate((el) => el === document.activeElement))
+  }
+})
+
+test('O modo 2D mantém a área de trabalho e o Terminal acessíveis no celular', async (t) => {
+  const p = await openPage(t, 320)
+  await noWebGL(p)
+  await p.goto(portable + '?lang=en')
+  await p.locator('.machine.no-gl').waitFor()
+  assert(await p.locator('[data-mechanism]').isHidden())
+  await p.locator('[data-wake]').tap()
+  await p.locator('.shortcuts [data-open=terminal]').tap()
+  const frame = p.frameLocator('iframe[src*="view=terminal"]')
+  await frame.locator('#command').fill('certificates')
+  await frame.locator('#command').press('Enter')
+  assert.equal(await frame.locator('.courses time').count(), data.certificates.length)
+  await p.locator('[data-control=exit]').tap()
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})
+
+test('A recuperação do WebGL redesenha a cena ociosa sem clique', async (t) => {
+  const p = await openPage(t)
+  await p.goto(portable)
+  const canvas = p.locator('.machine canvas')
+  await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+  if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
+  await p.evaluate(() => document.fonts.ready)
+  const beforeImage = await canvas.screenshot()
+  const result = await canvas.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        const gl = el.getContext('webgl2')
+        const ext = gl.getExtension('WEBGL_lose_context')
+        if (!ext) return resolve('unsupported')
+        const timeout = setTimeout(() => resolve('timeout'), 6000)
+        el.addEventListener('webglcontextlost', () => setTimeout(() => ext.restoreContext(), 100), {
+          once: true,
+        })
+        el.addEventListener(
+          'webglcontextrestored',
+          () => {
+            clearTimeout(timeout)
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve('ok')))
+          },
+          { once: true }
+        )
+        ext.loseContext()
+      })
+  )
+  if (result === 'unsupported') return t.skip('WEBGL_lose_context indisponível')
+  assert.equal(result, 'ok')
+  const restored = await canvas.screenshot()
+  assert.ok(restored.length > beforeImage.length * 0.75, 'O monitor permaneceu em branco')
+})
+
+test('A versão publicada preserva o filtro e tem metadados estáticos em inglês', async (t) => {
+  const p = await openPage(t, 390)
+  await noWebGL(p)
+  await serveSite(p)
+  const site = web + 'portfolio/'
+  const response = await p.goto(site)
+  assert.match(await response.text(), /lang="pt-BR"/)
+  const filter = p.locator('[data-kind]:not([data-kind=all])').first()
+  if (data.projects.length) {
+    const kind = await filter.getAttribute('data-kind')
+    await filter.click()
+    assert.equal(new URL(p.url()).searchParams.get('kind'), kind)
+  }
+  const [en] = await Promise.all([
+    p.waitForResponse((res) => res.request().isNavigationRequest()),
+    p.locator('.topbar [data-lang]').click(),
+  ])
+  await p.waitForURL(site + 'en/**')
+  const html = await en.text()
+  assert.match(html, /<html lang="en"/)
+  assert.match(html, /property="og:locale" content="en_US"/)
+  await p.locator('.machine').waitFor()
+  if (data.projects.length) {
+    const kind = new URL(p.url()).searchParams.get('kind')
+    assert.equal(await filter.getAttribute('aria-pressed'), 'true')
+    assert.equal(
+      await p.locator('[data-project]:visible').count(),
+      data.projects.filter((proj) => proj.kind === kind).length
+    )
+  }
+  await p.locator('.topbar [data-lang]').click()
+  await p.waitForURL(
+    (url) => url.pathname === '/portfolio/' && url.searchParams.get('lang') === 'pt'
+  )
+})
+
+test('API e Terminal publicados dispensam o Three.js e a API direta mantém Voltar', async (t) => {
+  const p = await openPage(t)
+  const requests = await serveSite(p)
+  await p.goto(web + 'portfolio/en/?view=api#perfil')
+  await p.locator('.api-side a[href="#projetos"]').click()
+  await p.waitForURL('**#projetos')
+  await p.goBack()
+  await p.waitForURL('**#perfil')
+  assert.equal(await p.locator('.endpoint b').innerText(), '/v1/profile')
+  if (data.projects.length) {
+    await p.locator('.api-side nav a[href="#projetos"]').click()
+    const tech = p.locator('[data-tech]:not([data-tech=""])').first()
+    await tech.click()
+    const value = await tech.getAttribute('data-tech')
+    await p.locator('.api-bar [data-lang]').click()
+    await p.waitForURL(
+      (url) => url.pathname === '/portfolio/' && url.searchParams.get('tech') === value
+    )
+    assert.equal(await tech.getAttribute('aria-pressed'), 'true')
+  }
+  await p.goto(web + 'portfolio/?view=terminal')
+  await p.locator('#command').waitFor()
+  assert.ok(!requests.some((file) => file.includes('/scene-')))
+  await p.goto(web + 'portfolio/')
+  await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+  assert.ok(requests.some((file) => file.includes('/scene-')))
+})

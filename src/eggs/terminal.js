@@ -1,23 +1,22 @@
-import {
-  root,
-  t,
-  labels,
-  profile,
-  modal,
-  viewURL,
-  returnLink,
-  link,
-  lang,
-  escapeText,
-  socials,
-  courses,
-  mailTools,
-  icon,
-  embedded,
-} from '../components/ui.js'
 import { wallpaper } from '../computer/wallpaper.js'
-
-export function terminal() {
+export function terminal(ui) {
+  const {
+    root,
+    t,
+    labels,
+    profile,
+    modal,
+    viewURL,
+    returnLink,
+    link,
+    lang,
+    escapeText,
+    socials,
+    courses,
+    mailTools,
+    icon,
+    embedded,
+  } = ui
   const {
     name,
     initials,
@@ -114,7 +113,7 @@ export function terminal() {
       : escapeText(initials)
   const about = () => `<div class="fetch">
    <pre aria-hidden="true">${logo}</pre>
-   <div><h1>${escapeText(name)}</h1><p>${escapeText(role)} @ ${escapeText(company)}</p>
+   <div><h1>${escapeText(name)}</h1><p>${escapeText(role)}${company ? ' @ ' + escapeText(company) : ''}</p>
    <p><span>stack</span> ${escapeText(stack.join(' / '))}</p>
    <p><span>${t('foco', 'focus')}</span> ${escapeText(focus)}</p>
    <div>${socials()}${link('mailto:' + email, t('E-mail', 'Email'))}</div></div>

@@ -1,36 +1,36 @@
-import {
-  root,
-  t,
-  labels,
-  profile,
-  viewURL,
-  icon,
-  nav,
-  link,
-  heading,
-  escapeText,
-  mailTools,
-  socials,
-  catalog,
-} from './ui.js'
+export function renderPortfolio(ui, device, openRoute) {
+  const {
+    root,
+    t,
+    labels,
+    profile,
+    viewURL,
+    icon,
+    nav,
+    link,
+    heading,
+    escapeText,
+    mailTools,
+    socials,
+    catalog,
+  } = ui
+  const { jobs, groups, about, certificates } = profile
+  const { sections } = catalog
+  function apiRoute(id) {
+    const { path } = sections.find((section) => section.id === id)
+    return `<a class="route-link" href="${viewURL('api')}#${id}" title="${labels.api}"><b>GET</b> ${path}${icon('upRight', 15)}</a>`
+  }
 
-const { jobs, groups, about, certificates } = profile
-const { sections } = catalog
-function apiRoute(id) {
-  const { path } = sections.find((section) => section.id === id)
-  return `<a class="route-link" href="${viewURL('api')}#${id}" title="${labels.api}"><b>GET</b> ${path}${icon('upRight', 15)}</a>`
-}
-
-function sectionHeading(id, text) {
-  const title = `<h2 id="${id}">${text}</h2>`
-  return `<div class="section-head">${title}${apiRoute(id)}</div>`
-}
-const work = (j) =>
-  `<p>${escapeText(j.description)}</p><ul class="tools">${j.tech.map((s) => `<li>${escapeText(s)}</li>`).join('')}</ul>`
-function certificateLink() {
-  if (!certificates.length) return ''
-  const count = certificates.length
-  return `<button data-credentials aria-haspopup="dialog">
+  function sectionHeading(id, text) {
+    const title = `<h2 id="${id}">${text}</h2>`
+    return `<div class="section-head">${title}${apiRoute(id)}</div>`
+  }
+  const work = (j) =>
+    `<p>${escapeText(j.description)}</p><ul class="tools">${j.tech.map((s) => `<li>${escapeText(s)}</li>`).join('')}</ul>`
+  function certificateLink() {
+    if (!certificates.length) return ''
+    const count = certificates.length
+    return `<button data-credentials aria-haspopup="dialog">
  <svg width="46" height="40" viewBox="0 0 46 40" fill="none" aria-hidden="true">
   <g transform="rotate(-11 20 20)"><rect x="3" y="7" width="32" height="24" rx="3" fill="currentColor" opacity=".23" stroke="currentColor"/></g>
   <g transform="rotate(6 23 18)" stroke="currentColor" stroke-width="1.6">
@@ -39,32 +39,32 @@ function certificateLink() {
     <circle cx="34" cy="23" r="5" fill="var(--tint)"/>
    </g></svg>
  ${labels.certificados}<span>${count}</span>${icon('next', 16)}</button>`
-}
-
-function toolbox() {
-  const categories = {
-    languages: [t('Linguagens e frameworks', 'Languages and frameworks'), 'code'],
-    storage: [t('Bancos de dados', 'Databases'), 'storage'],
-    tools: [t('Infraestrutura e ferramentas', 'Infrastructure and tools'), 'box'],
   }
-  const db = `<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/></svg>`
-  return `<dl class="tool-groups">${Object.entries(groups)
-    .map(([key, tools]) => {
-      const [name, glyph] = categories[key] || [key, 'layers']
-      return `<div><dt>${glyph === 'storage' ? db : icon(glyph, 19)}${escapeText(name)}</dt>
- <dd>${tools.map(escapeText).join(' · ')}</dd></div>`
-    })
-    .join('')}</dl>`
-}
 
-const intro = `<p class="biography">${escapeText(about)}</p>`
-const companyTitle = (j) =>
-  `<span class="company-name">${escapeText(j.company)}${j.end ? '' : `<small>${t('Atual', 'Current')}</small>`}</span>`
-function ending() {
-  const title = sectionHeading('perfil', t('Sobre mim', 'About me'))
-  const career = sectionHeading('experiencia', labels.experiencia)
-  return `<div class="wrap career-block percurso"><div class="career-grid">
- <section>${title}${intro}${toolbox()}${certificateLink()}</section>
+  function toolbox() {
+    const categories = {
+      languages: [t('Linguagens e frameworks', 'Languages and frameworks'), 'code'],
+      storage: [t('Bancos de dados', 'Databases'), 'storage'],
+      tools: [t('Infraestrutura e ferramentas', 'Infrastructure and tools'), 'box'],
+    }
+    const db = `<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/></svg>`
+    return `<dl class="tool-groups">${Object.entries(groups)
+      .map(([key, tools]) => {
+        const [name, glyph] = categories[key] || [key, 'layers']
+        return `<div><dt>${glyph === 'storage' ? db : icon(glyph, 19)}${escapeText(name)}</dt>
+ <dd>${tools.map(escapeText).join(' · ')}</dd></div>`
+      })
+      .join('')}</dl>`
+  }
+
+  const biography = `<p class="biography">${escapeText(about)}</p>`
+  const companyTitle = (j) =>
+    `<span class="company-name">${escapeText(j.company)}${j.end ? '' : `<small>${t('Atual', 'Current')}</small>`}</span>`
+  function ending() {
+    const title = sectionHeading('perfil', t('Sobre mim', 'About me'))
+    const career = sectionHeading('experiencia', labels.experiencia)
+    return `<div class="wrap career-block percurso"><div class="career-grid">
+ <section>${title}${biography}${toolbox()}${certificateLink()}</section>
  <section>${career}
  <div class="career-path">${jobs
    .map(
@@ -73,22 +73,21 @@ function ending() {
  <div>${work(j)}</div></details>`
    )
    .join('')}</div></section></div></div>`
-}
+  }
 
-function traces() {
-  return `<svg aria-hidden="true" class="wire" viewBox="0 0 440 148" fill="none" stroke="currentColor">
+  function traces() {
+    return `<svg aria-hidden="true" class="wire" viewBox="0 0 440 148" fill="none" stroke="currentColor">
   ${Array.from({ length: 22 }, (_, i) => `<rect transform="matrix(.866 .47 -.866 .47 220 ${-85 + i * 4.8})" width="227" height="227" rx="28" stroke-width="1.5" opacity="${0.23 + i * 0.027}"/>`).join('')}
  </svg>`
-}
-function footer() {
-  const up = t('Voltar ao início', 'Back to top')
-  return `<footer id="contato" class="wrap closeout percurso" aria-label="${labels.contato}">
+  }
+  function footer() {
+    const up = t('Voltar ao início', 'Back to top')
+    return `<footer id="contato" class="wrap closeout percurso" aria-label="${labels.contato}">
  ${traces()}
  <div class="invitation"><h2>${t('Fale comigo', 'Get in touch')}</h2>${mailTools()}</div>${socials()}
  <a class="to-top" href="#portfolio" aria-label="${up}" title="${up}">${icon('up', 19)}</a></footer>`
-}
+  }
 
-export function renderPortfolio(device, openRoute) {
   const {
     name,
     role,
@@ -147,15 +146,20 @@ export function renderPortfolio(device, openRoute) {
       openRoute(link.hash)
     })
   }
-  const filters = root.querySelectorAll('[data-kind]')
-  filters.forEach(
-    (button) =>
-      (button.onclick = () => {
-        const kind = button.dataset.kind
-        filters.forEach((f) => f.setAttribute('aria-pressed', f === button))
-        root
-          .querySelectorAll('.layer-list button')
-          .forEach((el, i) => (el.hidden = kind !== 'all' && projects[i].kind !== kind))
-      })
+  const filters = [...root.querySelectorAll('[data-kind]')]
+  const rows = root.querySelectorAll('.layer-list button')
+  function applyFilter(kind) {
+    for (const button of filters) button.setAttribute('aria-pressed', button.dataset.kind === kind)
+    rows.forEach((row, i) => {
+      row.hidden = kind !== 'all' && projects[i].kind !== kind
+    })
+  }
+  for (const button of filters)
+    button.onclick = () => {
+      applyFilter(button.dataset.kind)
+      ui.setProjectFilter(button.dataset.kind)
+    }
+  applyFilter(
+    filters.some((button) => button.dataset.kind === ui.initialFilter) ? ui.initialFilter : 'all'
   )
 }

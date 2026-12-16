@@ -1,28 +1,26 @@
-import {
-  profile,
-  root,
-  t,
-  labels,
-  modal,
-  reduced,
-  viewURL,
-  icon,
-  returnLink,
-  link,
-  lang,
-  mailTools,
-  socials,
-  jobList,
-  courses,
-  escapeText,
-  projectLink,
-  showDialog,
-  tags,
-  catalog,
-} from '../components/ui.js'
 import { projectList } from '../model.js'
-
-export function api() {
+import { setupSearch } from './search.js'
+export function api(ui) {
+  const {
+    profile,
+    root,
+    t,
+    labels,
+    reduced,
+    viewURL,
+    icon,
+    returnLink,
+    link,
+    lang,
+    mailTools,
+    socials,
+    jobList,
+    courses,
+    escapeText,
+    projectLink,
+    tags,
+    catalog,
+  } = ui
   const {
     projects,
     contact: { github, email, linkedin },
@@ -79,6 +77,32 @@ export function api() {
       .map((line, i) => `<div><i>${i + 1}</i><code>${line}</code></div>`)
       .join('')
   }
+  // A hidden iframe must not consume the browser's Back button.
+  function navigate(id) {
+    if (!entries.some((entry) => entry.id === id)) return
+    const hash = '#' + id
+    if (!ui.embedded && location.hash !== hash) {
+      location.hash = hash
+      return
+    }
+    if (ui.embedded) history.replaceState(history.state, '', hash)
+    showResource()
+  }
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a[href^="#"]')
+    if (
+      !link ||
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.altKey
+    )
+      return
+    e.preventDefault()
+    navigate(link.hash.slice(1))
+  })
   function showResource() {
     const entry = entries.find((item) => item.id === location.hash.slice(1)) || entries[0]
     const { id, label, heading, description, value } = entry
@@ -106,12 +130,20 @@ export function api() {
       </section>
       <p class="offline" aria-live="polite"></p>
       <div class="related"></div>`
-    let tech = '',
-      json
+    const initialTech = new URLSearchParams(location.search).get('tech')
+    let tech = renderFilters && technologies.includes(initialTech) ? initialTech : ''
+    let json
     const view = main.querySelector('.read-view')
     const note = main.querySelector('.offline')
     const select = main.querySelector('select')
     const copy = main.querySelector('[data-copy]')
+    const save = main.querySelector('[data-save]')
+    const status = main.querySelector('.status')
+    function pending(enabled) {
+      copy.disabled = save.disabled = enabled
+      status.textContent = enabled ? t('Pendente', 'Pending') : '200 OK'
+      status.classList.toggle('pending', enabled)
+    }
     const pre = main.querySelector('pre')
     const endpoint = main.querySelector('.endpoint')
     const run = main.querySelector('#run')
@@ -127,6 +159,7 @@ export function api() {
       .querySelectorAll('[data-mode]')
       .forEach((b) => (b.onclick = () => mode(b.dataset.mode === 'read')))
     function update() {
+      pending(false)
       const list = renderFilters ? projects.filter((p) => !tech || p.tech.includes(tech)) : []
       json = renderFilters && tech ? projectList(list) : value
       pre.innerHTML = jsonLines(json)
@@ -135,7 +168,7 @@ export function api() {
       copy.innerHTML = icon('copy', 16) + '<span>' + t('Copiar', 'Copy') + '</span>'
       let extra = ''
       if (id === 'perfil') {
-        view.innerHTML = `<h2>${escapeText(role)} · ${escapeText(profile.company)}</h2><p>${escapeText(profile.about)}</p>${socials()}${tags(value.stack)}`
+        view.innerHTML = `<h2>${escapeText(role)}${profile.company ? ' · ' + escapeText(profile.company) : ''}</h2><p>${escapeText(profile.about)}</p>${socials()}${tags(value.stack)}`
         if (repos.length)
           extra = `<h2>${t('Projetos em destaque', 'Featured projects')}</h2>${links(repos.slice(0, 3))}`
       } else if (renderFilters) {
@@ -175,6 +208,7 @@ export function api() {
     }
     select.onchange = () => {
       endpoint.querySelector('b').textContent = route(entries.find((e) => e.id === select.value))
+      pending(select.value !== id)
       if (select.value !== id)
         note.textContent = t(
           'Execute a consulta para atualizar a resposta.',
@@ -193,7 +227,7 @@ export function api() {
     endpoint.onsubmit = (e) => {
       e.preventDefault()
       if (select.value !== id) {
-        location.hash = select.value
+        navigate(select.value)
         return
       }
       update()
@@ -207,7 +241,7 @@ export function api() {
           .animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 240 })
       setTimeout(() => (run.innerHTML = icon('play', 15) + action), 1200)
     }
-    main.querySelector('[data-save]').onclick = () => {
+    save.onclick = () => {
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' })
       )
@@ -235,62 +269,7 @@ export function api() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
   window.addEventListener('hashchange', showResource)
-  function search() {
-    showDialog(
-      `<h2 id="dialog-title">${find}</h2><input aria-label="${find}" placeholder="${t('Projeto ou recurso', 'Project or resource')}"><div id="matches"></div>`,
-      'api-search'
-    )
-    const term = modal.querySelector('input')
-    // Local HTML frames cannot request automatic focus. This follows an explicit search action.
-    term.focus()
-    const normalize = (s) =>
-      s
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-    let selected = 0
-    function highlight() {
-      const items = modal.querySelectorAll('#matches a')
-      items.forEach((a, i) => a.classList.toggle('highlight', i === selected))
-      items[selected]?.scrollIntoView({ block: 'nearest' })
-    }
-    term.oninput = () => {
-      const needle = normalize(term.value.trim())
-      // Prefer a resource's own name to a reference from another record.
-      const score = (e) =>
-        [e.label, route(e), e.heading, JSON.stringify(e.value), e.description].findIndex((text) =>
-          normalize(text).includes(needle)
-        )
-      const list = entries.filter((e) => score(e) >= 0).sort((a, b) => score(a) - score(b))
-      modal.querySelector('#matches').innerHTML = list.length
-        ? links(list)
-        : t('Nenhum resultado. Tente outro termo.', 'No results. Try another search.')
-      selected = 0
-      highlight()
-    }
-    term.oninput()
-    term.onkeydown = (e) => {
-      const items = modal.querySelectorAll('#matches a')
-      if (!items.length) return
-      if (e.key === 'Enter') {
-        // The dialog returns focus to the search button. Do not activate it again.
-        e.preventDefault()
-        items[selected].click()
-      }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault()
-        selected = (selected + (e.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
-        highlight()
-      }
-    }
-  }
-  root.querySelectorAll('[data-search]').forEach((b) => (b.onclick = search))
-  document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault()
-      if (!modal.open) search()
-    }
-  })
+  setupSearch(ui, navigate)
   showResource()
 }
 

@@ -1,22 +1,12 @@
-import {
-  t,
-  labels,
-  profile,
-  viewURL,
-  reduced,
-  modal,
-  escapeText,
-  icon,
-  embedded,
-} from '../components/ui.js'
-
-const menu = t('Área de trabalho', 'Desktop')
 const apps = ['api', 'terminal']
-const back = t('Voltar ao portfólio', 'Back to portfolio')
-function button(key, label, glyph) {
-  return `<button data-control="${key}" aria-label="${label}" title="${label}">${icon(glyph, 18)}</button>`
-}
-export function desktop(art) {
+export function desktop(ui, art) {
+  const { t, labels, profile, viewURL, reduced, escapeText, icon } = ui
+  const menu = t('Área de trabalho', 'Desktop')
+  const back = t('Voltar ao portfólio', 'Back to portfolio')
+  function button(key, label, glyph) {
+    return `<button data-control="${key}" aria-label="${label}" title="${label}">${icon(glyph, 18)}</button>`
+  }
+
   const shell = document.createElement('dialog')
   shell.className = 'workspace'
   shell.setAttribute('aria-label', menu)
@@ -205,7 +195,7 @@ export function desktop(art) {
   }
 }
 
-export function connectApp() {
+export function connectApp({ embedded, modal }) {
   if (!embedded) return
   document.body.classList.add('embedded')
   document.addEventListener(

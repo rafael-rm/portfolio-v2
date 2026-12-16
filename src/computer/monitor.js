@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { profile } from '../components/ui.js'
 const half = Math.PI / 2
 function group(parent, x = 0, y = 0, z = 0) {
   const g = new T.Group()
@@ -124,12 +123,12 @@ function paint(w, h) {
   canvas.height = h
   return canvas.getContext('2d')
 }
-function badge(root, x, y, z, w, col = '#234beb') {
+function badge(root, initials, x, y, z, w, col) {
   const c = paint(400, 240)
   c.fillStyle = col
   c.font = 'italic 1000 206px Arial'
   c.textAlign = 'center'
-  c.fillText(profile.initials, 200, 194, 384)
+  c.fillText(initials, 200, 194, 384)
   return sticker(root, c.canvas, w, 0.6 * w, x, y, z)
 }
 function shadow(root, w, d, x, y, z, alpha = 0.4) {
@@ -310,7 +309,7 @@ function display(
       plate(side, 0.044, 0.15, 0.007, 0, y, 0.003, ink, 0.021)
     }
   }
-  badge(back, 0, 0, 0, w * 0.088, '#70849c')
+  badge(back, art.initials, 0, 0, 0, w * 0.088, '#70849c')
   return glass
 }
 

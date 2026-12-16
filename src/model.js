@@ -1,4 +1,5 @@
-// The same projection feeds the home page, API and optional terminal.
+export const profileTokens = ['company', 'role', 'stack']
+
 export function createProfile(data, language) {
   const { profile, contact, experience } = data
   const locale = language === 'pt' ? 'pt-BR' : 'en'
@@ -21,16 +22,20 @@ export function createProfile(data, language) {
       }))
     )
     .sort((a, b) => b.start.localeCompare(a.start))
-  const current = jobs.find((job) => !job.end) ?? jobs[0]
+  const current = jobs.find((job) => !job.end)
+  const latest = current ?? jobs[0]
+  const company = current?.company ?? null
   const [first, ...rest] = profile.name.trim().split(/\s+/)
   const username = new URL(contact.github).pathname.split('/').filter(Boolean)[0]
   const values = {
-    company: current.company,
-    role: current.job,
-    stack: new Intl.ListFormat(locale).format(current.tech.slice(0, 2)),
+    company,
+    role: latest.job,
+    stack: new Intl.ListFormat(locale).format(latest.tech.slice(0, 2)),
   }
   const translate = (field) =>
-    field[language].replace(/\{(company|role|stack)\}/g, (_, key) => values[key])
+    field[language].replace(/\{([^{}]+)\}/g, (token, key) =>
+      profileTokens.includes(key) ? (values[key] ?? '') : token
+    )
   const projects = data.projects.map((project) => ({
     ...project,
     summary: project.summary[language],
@@ -41,9 +46,9 @@ export function createProfile(data, language) {
     .map((item) => ({
       ...item,
       title: item.title[language],
-      date: date(item.issued),
+      issuedAtLabel: date(item.issuedAt),
     }))
-    .sort((a, b) => b.issued.localeCompare(a.issued))
+    .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
   return {
     name: profile.name,
     first,
@@ -51,12 +56,12 @@ export function createProfile(data, language) {
     initials: (first[0] + (rest.at(-1)?.[0] ?? '')).toUpperCase(),
     username,
     brand: username.replaceAll('-', '') + '.dev',
-    role: current.job,
-    company: current.company,
-    intro: translate(profile.intro),
+    role: latest.job,
+    company,
+    intro: translate(current ? profile.intro : profile.introWithoutCompany),
     about: translate(profile.about),
     focus: translate(profile.focus),
-    stack: current.tech,
+    stack: latest.tech,
     contact,
     jobs,
     projects,
@@ -163,10 +168,10 @@ export function resources(profile, t, labels) {
       issuers.length
         ? t('Cursos de ', 'Courses from ') + list.format(issuers) + '.'
         : labels.certificados,
-      certificates.map(({ title, issuer, issued, id }) => ({
+      certificates.map(({ title, issuer, issuedAt, id }) => ({
         title,
         issuer,
-        issued,
+        issuedAt,
         ...(id ? { id } : {}),
       }))
     ),

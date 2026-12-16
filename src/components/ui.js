@@ -1,52 +1,3 @@
-import data from '../../portfolio.json'
-import { createProfile, resources } from '../model.js'
-
-const params = new URLSearchParams(location.search)
-export const embedded = window.parent !== window && params.has('embedded')
-
-function preferredLanguage() {
-  const fromURL = params.get('lang')
-  if (fromURL === 'pt' || fromURL === 'en') return fromURL
-  try {
-    if (localStorage.getItem('portfolio.language') === 'en') return 'en'
-  } catch {}
-  return 'pt'
-}
-export const language = preferredLanguage()
-export const t = (pt, en) => (language === 'en' ? en : pt)
-export const profile = createProfile(data, language)
-export const root = document.getElementById('portfolio')
-export const modal = document.querySelector('dialog')
-export const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-export const labels = {
-  projetos: t('Projetos', 'Projects'),
-  perfil: t('Sobre', 'About'),
-  experiencia: t('Experiência', 'Experience'),
-  contato: t('Contato', 'Contact'),
-  certificados: t('Certificados', 'Certificates'),
-  tecnologias: t('Tecnologias', 'Technologies'),
-  api: t('API pessoal', 'Personal API'),
-  menu: t('Menu', 'Menu'),
-  terminal: 'Terminal',
-}
-
-export const catalog = resources(profile, t, labels)
-
-export function viewURL(view) {
-  const next = new URLSearchParams({ lang: language })
-  if (view) next.set('view', view)
-  return '?' + next.toString()
-}
-export function changeLanguage() {
-  const next = t('en', 'pt')
-  try {
-    localStorage.setItem('portfolio.language', next)
-  } catch {}
-  const url = new URL(location.href)
-  url.searchParams.set('lang', next)
-  location.assign(url)
-}
-
 const paths = {
   pc: 'M3 3h18v13H3zM12 16v5M7 21h10',
   tilt: 'M6 17 3 4h13l3 13zM12 17v4M7 21h10',
@@ -85,13 +36,6 @@ export function icon(id, size = 20) {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${Object.hasOwn(paths, id) ? paths[id] : paths.box}"/></svg>`
 }
 
-const {
-  jobs,
-  projects,
-  certificates,
-  contact: { email, github, linkedin },
-} = profile
-
 export function escapeText(value) {
   return String(value)
     .replaceAll('&', '&amp;')
@@ -101,98 +45,114 @@ export function escapeText(value) {
     .replaceAll("'", '&#39;')
 }
 
-export function heading() {
-  return `<h1>${escapeText(profile.first)}${profile.last ? '<br>' + escapeText(profile.last) : ''}</h1>`
-}
-export function returnLink() {
-  return `<a class="return-link" href="${viewURL()}" title="${t('Voltar ao portfólio', 'Back to portfolio')}">${icon('left', 16)}${t('Portfólio', 'Portfolio')}</a>`
-}
-function link(url, title, cls = '') {
-  return `<a class="${cls}" href="${escapeText(url)}" ${url.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}>${title} ${icon('upRight', 16)}</a>`
-}
-function lang() {
-  return `<button class="lang" data-lang aria-label="${t('Switch to English', 'Mudar para português')}">${icon('globe', 16)} ${t('EN', 'PT')}</button>`
-}
-function nav(items) {
-  const links = items.map((id) => `<a href="#${id}">${labels[id]}</a>`).join('')
-  return `<nav>${links}</nav>${lang()}<button class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
-}
-function tags(items) {
-  return `<div class="tags">${items.map((item) => `<span>${escapeText(item)}</span>`).join('')}</div>`
-}
-function projectLink(project) {
-  return link(project.url, t('Ver no GitHub', 'View on GitHub'), 'action')
-}
-function jobList() {
-  return `<div class="jobs">${jobs
-    .map(
-      (j, i) => `<details ${i === 0 ? 'open' : ''}>
+export function createUI(context) {
+  const { t, profile, labels, modal, viewURL } = context
+  const {
+    jobs,
+    projects,
+    certificates,
+    contact: { email, github, linkedin },
+  } = profile
+
+  function heading() {
+    return `<h1>${escapeText(profile.first)}${profile.last ? '<br>' + escapeText(profile.last) : ''}</h1>`
+  }
+  function returnLink() {
+    return `<a class="return-link" href="${viewURL()}" title="${t('Voltar ao portfólio', 'Back to portfolio')}">${icon('left', 16)}${t('Portfólio', 'Portfolio')}</a>`
+  }
+  function link(url, title, cls = '') {
+    return `<a class="${cls}" href="${escapeText(url)}" ${url.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}>${title} ${icon('upRight', 16)}</a>`
+  }
+  function lang() {
+    return `<button class="lang" data-lang aria-label="${t('Switch to English', 'Mudar para português')}">${icon('globe', 16)} ${t('EN', 'PT')}</button>`
+  }
+  function nav(items) {
+    const links = items.map((id) => `<a href="#${id}">${labels[id]}</a>`).join('')
+    return `<nav>${links}</nav>${lang()}<button class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
+  }
+  function tags(items) {
+    return `<div class="tags">${items.map((item) => `<span>${escapeText(item)}</span>`).join('')}</div>`
+  }
+  function projectLink(project) {
+    return link(project.url, t('Ver no GitHub', 'View on GitHub'), 'action')
+  }
+  function jobList() {
+    return `<div class="jobs">${jobs
+      .map(
+        (j, i) => `<details ${i === 0 ? 'open' : ''}>
     <summary><span>${j.when}</span><strong>${escapeText(j.company)}</strong><b>${escapeText(j.job)}</b>${icon('plus')}</summary>
     <div><p>${escapeText(j.description)}</p>${tags(j.tech)}</div></details>`
-    )
-    .join('')}</div>`
-}
-function socials() {
-  return `<div class="socials">${link(github, 'GitHub')}${link(linkedin, 'LinkedIn')}</div>`
-}
-function mailTools() {
-  const hint = t('Copiar e-mail', 'Copy email')
-  return `<div class="mail-tools">
+      )
+      .join('')}</div>`
+  }
+  function socials() {
+    return `<div class="socials">${link(github, 'GitHub')}${link(linkedin, 'LinkedIn')}</div>`
+  }
+  function mailTools() {
+    const hint = t('Copiar e-mail', 'Copy email')
+    return `<div class="mail-tools">
  <a href="mailto:${escapeText(email)}">${icon('mail', 18)}${escapeText(email)}</a>
  <button data-email title="${hint}" aria-label="${hint}">${icon('copy', 15)}</button>
  <span role="status"></span></div>`
-}
-async function copyAddress(button) {
-  const status = button.nextElementSibling
-  const tools = button.parentElement
-  try {
-    await navigator.clipboard.writeText(email)
-    button.innerHTML = icon('check', 16)
-    status.textContent = t('E-mail copiado', 'Email copied')
-  } catch {
-    const range = document.createRange()
-    range.selectNodeContents(tools.querySelector('a'))
-    const selection = window.getSelection()
-    selection.removeAllRanges()
-    selection.addRange(range)
-    status.textContent = t('Use Ctrl+C para copiar', 'Press Ctrl+C to copy')
   }
-  clearTimeout(button.timeout)
-  button.timeout = setTimeout(() => {
-    status.textContent = ''
-    button.innerHTML = icon('copy', 15)
-  }, 2100)
-}
-function showDialog(content, cls = '') {
-  modal.className = cls
-  modal.innerHTML = `<button class="close" data-close aria-label="${t('Fechar', 'Close')}">${icon('close')}</button>${content}`
-  if (!modal.open) modal.showModal()
-  modal.scrollTop = 0
-}
-function openProject(i) {
-  const p = projects[i]
-  showDialog(
-    `<div class="detail-body"><h2 id="dialog-title">${escapeText(p.name)}</h2>
+  async function copyAddress(button) {
+    const status = button.nextElementSibling
+    const tools = button.parentElement
+    try {
+      await navigator.clipboard.writeText(email)
+      button.innerHTML = icon('check', 16)
+      status.textContent = t('E-mail copiado', 'Email copied')
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(tools.querySelector('a'))
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      status.textContent = t('Use Ctrl+C para copiar', 'Press Ctrl+C to copy')
+    }
+    clearTimeout(button.timeout)
+    button.timeout = setTimeout(() => {
+      status.textContent = ''
+      button.innerHTML = icon('copy', 15)
+    }, 2100)
+  }
+  function showDialog(content, cls = '') {
+    modal.className = cls
+    modal.innerHTML = `<button class="close" data-close aria-label="${t('Fechar', 'Close')}">${icon('close')}</button>${content}`
+    if (!modal.open) modal.showModal()
+    modal.scrollTop = 0
+  }
+  function openProject(i) {
+    const p = projects[i]
+    showDialog(
+      `<div class="detail-body"><h2 id="dialog-title">${escapeText(p.name)}</h2>
     <p>${escapeText(p.description)}</p>${tags(p.tech)}${projectLink(p)}</div>`,
-    'project-detail'
-  )
-}
+      'project-detail'
+    )
+  }
 
-function courses(items = certificates) {
-  if (!items.length) return `<p>${t('Nenhum certificado cadastrado.', 'No certificates yet.')}</p>`
-  return `<ul class="courses">${items.map((c) => `<li>${icon('award', 24)}<div><b>${escapeText(c.title)}</b><span>${escapeText(c.issuer)} / <time datetime="${c.issued}">${c.date}</time></span>${c.id ? `<small>${escapeText(c.id)}</small>` : ''}</div></li>`).join('')}</ul>`
-}
-export {
-  link,
-  lang,
-  nav,
-  tags,
-  projectLink,
-  jobList,
-  socials,
-  mailTools,
-  copyAddress,
-  showDialog,
-  openProject,
-  courses,
+  function courses(items = certificates) {
+    if (!items.length)
+      return `<p>${t('Nenhum certificado cadastrado.', 'No certificates yet.')}</p>`
+    return `<ul class="courses">${items.map((c) => `<li>${icon('award', 24)}<div><b>${escapeText(c.title)}</b><span>${escapeText(c.issuer)} / <time datetime="${c.issuedAt}">${c.issuedAtLabel}</time></span>${c.id ? `<small>${escapeText(c.id)}</small>` : ''}</div></li>`).join('')}</ul>`
+  }
+  return {
+    ...context,
+    icon,
+    escapeText,
+    heading,
+    returnLink,
+    link,
+    lang,
+    nav,
+    tags,
+    projectLink,
+    jobList,
+    socials,
+    mailTools,
+    copyAddress,
+    showDialog,
+    openProject,
+    courses,
+  }
 }

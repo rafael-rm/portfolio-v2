@@ -1,3 +1,5 @@
+import { profileTokens } from '../src/model.js'
+
 const reserved = new Set([
   'projetos',
   'perfil',
@@ -15,11 +17,25 @@ function text(value, path) {
 function localized(value, path) {
   for (const language of ['pt', 'en']) text(value?.[language], path + '.' + language)
 }
-function https(url, path) {
-  check(/^https:\/\/[\w.-]+\/[^\s<>"']+$/.test(url), path)
+function https(value, path) {
+  text(value, path)
+  check(URL.canParse(value), path)
+  const url = new URL(value)
+  check(url.protocol === 'https:' && url.hostname && !url.username && !url.password, path)
+  return url
 }
 function date(value, path) {
-  check(/^\d{4}-(0[1-9]|1[012])$/.test(value), path + ' (AAAA-MM)')
+  check(typeof value === 'string' && /^\d{4}-(0[1-9]|1[012])$/.test(value), path + ' (AAAA-MM)')
+}
+function template(field, path, tokens) {
+  localized(field, path)
+  for (const language of ['pt', 'en']) {
+    const rest = field[language].replace(/\{([^{}]+)\}/g, (match, key) => {
+      check(tokens.includes(key), path + '.' + language + ' — ' + match)
+      return ''
+    })
+    check(!/[{}]/.test(rest), path + '.' + language + ' — marcador incompleto')
+  }
 }
 function tags(list, path) {
   check(Array.isArray(list) && list.length, path)
@@ -28,17 +44,31 @@ function tags(list, path) {
 export function validate(data) {
   const { profile, contact, experience, skills, projects, certificates } = data
   text(profile?.name, 'profile.name')
-  for (const key of ['focus', 'intro', 'about']) localized(profile[key], 'profile.' + key)
+  template(profile.intro, 'profile.intro', profileTokens)
+  for (const key of ['introWithoutCompany', 'focus', 'about'])
+    template(
+      profile[key],
+      'profile.' + key,
+      profileTokens.filter((token) => token !== 'company')
+    )
   check(/^[^<>"'\s@]+@[^<>"'\s@]+\.[^<>"'\s@]+$/.test(contact.email), 'contact.email')
-  for (const key of ['github', 'linkedin']) https(contact[key], 'contact.' + key)
-  check(new URL(contact.github).pathname.split('/').some(Boolean), 'contact.github')
+  const github = https(contact.github, 'contact.github')
+  check(
+    github.pathname.split('/').some(Boolean) && !github.search && !github.hash,
+    'contact.github'
+  )
+  https(contact.linkedin, 'contact.linkedin')
+  check(
+    skills && typeof skills === 'object' && !Array.isArray(skills) && Object.keys(skills).length,
+    'skills'
+  )
   for (const [group, items] of Object.entries(skills)) tags(items, 'skills.' + group)
   check(Array.isArray(experience) && experience.length, 'experience')
   let active = 0
   for (const [i, employer] of experience.entries()) {
     const prefix = `experience[${i}]`
     text(employer.company, prefix + '.company')
-    check(employer.positions?.length, prefix + '.positions')
+    check(Array.isArray(employer.positions) && employer.positions.length, prefix + '.positions')
     for (const [j, position] of employer.positions.entries()) {
       const path = `${prefix}.positions[${j}]`
       localized(position.role, path + '.role')
@@ -62,7 +92,7 @@ export function validate(data) {
     check(/^[a-z0-9][a-z0-9._-]*$/.test(p.id) && !seen.has(p.id), path + '.id')
     seen.add(p.id)
     check(['app', 'library'].includes(p.kind), path + '.kind')
-    if (p.url) https(p.url, path + '.url')
+    if (p.url != null) https(p.url, path + '.url')
     localized(p.summary, path + '.summary')
     localized(p.description, path + '.description')
     tags(p.tech, path + '.tech')
@@ -72,7 +102,7 @@ export function validate(data) {
     const path = `certificates[${i}]`
     localized(c.title, path + '.title')
     text(c.issuer, path + '.issuer')
-    date(c.issued, path + '.issued')
+    date(c.issuedAt, path + '.issuedAt')
     if (c.id) text(c.id, path + '.id')
   }
 }

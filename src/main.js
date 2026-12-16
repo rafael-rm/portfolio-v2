@@ -1,23 +1,7 @@
-import {
-  root,
-  t,
-  labels,
-  language,
-  profile,
-  modal,
-  changeLanguage,
-  icon,
-  showDialog,
-  openProject,
-  copyAddress,
-  socials,
-  courses,
-} from './components/ui.js'
+import { createContext } from './context.js'
+import { createUI } from './components/ui.js'
 import { renderPortfolio } from './components/portfolio.js'
-import { terminal } from './eggs/terminal.js'
-import { api } from './eggs/api.js'
 import { connectApp, desktop } from './computer/desktop.js'
-import { makeScene } from './computer/scene.js'
 import { desktopArt } from './computer/wallpaper.js'
 import './styles/base.css'
 import './styles/api.css'
@@ -25,10 +9,12 @@ import './styles/portfolio.css'
 import './styles/terminal.css'
 import './styles/desktop.css'
 
-const name = t('Estúdio Linha', 'Line desktop')
-const on = t('Inclinar', 'Tilt')
-const off = t('Restaurar', 'Restore')
-function home() {
+function home(ui) {
+  const { root, t, labels, icon } = ui
+  const name = t('Estúdio Linha', 'Line desktop')
+  const on = t('Inclinar', 'Tilt')
+  const off = t('Restaurar', 'Restore')
+
   let night = false
   try {
     night = localStorage.getItem('camadas.theme') === 'dark'
@@ -39,10 +25,17 @@ function home() {
     'Arraste ou use as setas para girar. Home restaura o ângulo.',
     'Drag or use the arrow keys to rotate. Home resets the angle.'
   )
-  const art = desktopArt()
-  const wake = desktop(art)
-  const openRoute = (hash) => wake(null, 'api', hash)
+  let art, wake, scene
+  function getArt() {
+    return (art ??= desktopArt(ui))
+  }
+  function openDesktop(rect, action, hash) {
+    wake ??= desktop(ui, getArt())
+    wake(rect, action, hash)
+  }
+  const openRoute = (hash) => openDesktop(null, 'api', hash)
   renderPortfolio(
+    ui,
     `<figure class="machine" data-device="linha">
    <canvas tabindex="0" role="button" aria-haspopup="dialog" aria-label="${name}. ${open}. ${labels.api}, Terminal. ${rotation}"></canvas>
    <figcaption>
@@ -82,13 +75,16 @@ function home() {
   }
   function activate(action) {
     scene?.press()
-    wake(scene?.screenRect() || figure.getBoundingClientRect(), action)
+    openDesktop(scene?.screenRect() || figure.getBoundingClientRect(), action)
   }
   mechanism.innerHTML = icon('tilt', 18) + on
   mechanism.onclick = switchState
   btn('[data-wake]').onclick = () => activate('desk')
-  const scene = makeScene(canvas, art, activate)
-  btn('[data-turn]').onclick = () => scene?.spin()
+  let turned = false
+  btn('[data-turn]').onclick = () => {
+    if (scene) scene.spin()
+    else turned = !turned
+  }
   canvas.addEventListener('click', (e) => {
     if (e.detail === 0 || !scene) activate('desk')
   })
@@ -101,19 +97,52 @@ function home() {
       scene?.move(e.key)
     }
   })
-  if (!scene) {
-    const fallback = art.paint().canvas
+  // Give the content and controls a paint before drawing the wallpaper and starting WebGL.
+  requestAnimationFrame(() => setTimeout(loadScene, 0))
+  async function loadScene() {
+    try {
+      const { makeScene } = await import('./computer/scene.js')
+      scene = makeScene(canvas, getArt(), activate, ui)
+    } catch (error) {
+      console.warn('3D unavailable', error)
+    }
+    if (scene) {
+      if (changed) scene.setState(true)
+      if (turned) scene.spin()
+      return
+    }
+    const fallback = getArt().paint().canvas
     canvas.width = fallback.width
     canvas.height = fallback.height
-    canvas.getContext('2d').drawImage(fallback, 0, 0)
+    const surface = canvas.getContext('2d')
+    if (surface) surface.drawImage(fallback, 0, 0)
+    else {
+      // A canvas that already acquired WebGL cannot switch to a 2D context.
+      canvas.style.backgroundImage = 'url(' + fallback.toDataURL() + ')'
+      canvas.style.backgroundSize = 'cover'
+    }
     figure.classList.add('no-gl')
     canvas.setAttribute('aria-label', open)
     btn('[data-turn]').hidden = mechanism.hidden = true
   }
 }
 
-function start() {
-  const view = new URLSearchParams(location.search).get('view')
+async function start() {
+  const ui = createUI(createContext(window))
+  const {
+    root,
+    labels,
+    language,
+    profile,
+    modal,
+    changeLanguage,
+    showDialog,
+    openProject,
+    copyAddress,
+    socials,
+    courses,
+    view,
+  } = ui
   const isApi = view === 'api'
   const isTerminal = view === 'terminal'
   document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
@@ -123,9 +152,10 @@ function start() {
   document.querySelector('meta[name=description]').content = profile.intro
   document.querySelector('[property="og:title"]').content = document.title
   document.querySelector('[property="og:description"]').content = profile.intro
-  if (isApi) api()
-  else if (isTerminal) terminal()
-  else home()
+  if (isApi) (await import('./eggs/api.js')).api(ui)
+  else if (isTerminal) (await import('./eggs/terminal.js')).terminal(ui)
+  else home(ui)
+  connectApp(ui)
 
   document.addEventListener('click', (event) => {
     const el = event.target.closest('button,a')
@@ -162,4 +192,3 @@ function start() {
 }
 
 start()
-connectApp()

@@ -37,7 +37,7 @@
   color: var(--action);
   font-size: 16px;
   font-weight: 700;
-  margin-top: 26px;
+  margin-top: clamp(34px, 2.5vw, 40px);
   justify-content: flex-start;
 }
 .career-block [data-credentials] span {
@@ -369,9 +369,6 @@
   }
   .career-grid .tool-groups {
     margin-top: 22px;
-  }
-  .career-path details {
-    margin-left: 0;
   }
   .career-path details {
     margin-left: 23px;

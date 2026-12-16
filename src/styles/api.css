@@ -66,7 +66,10 @@
   font-weight: 600;
 }
 .api nav a,
-.api-search a {
+.api-search [role='option'] {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
   justify-content: flex-start;
   padding: 9px 12px;
   gap: 13px;
@@ -74,7 +77,8 @@
   font-size: 15px;
   color: var(--muted);
 }
-.api :is(nav, .api-search) a:hover {
+.api nav a:hover,
+.api-search [role='option']:hover {
   background: #ffffff0d;
   text-decoration: none;
 }
@@ -556,7 +560,27 @@
   max-height: 48dvh;
   overflow: auto;
 }
-.api-search #matches .highlight {
+.api-search .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.api-search .match-count:not(.visually-hidden) {
+  margin-top: 16px;
+}
+.api .response button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.api .response .status.pending {
+  background: #45391d;
+  color: #ffe3ab;
+}
+.api-search #matches [aria-selected='true'] {
   background: #393254;
   color: #f1e7ff;
 }
