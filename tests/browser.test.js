@@ -325,3 +325,35 @@ test('API e Terminal publicados dispensam o Three.js e a API direta mantém Volt
   await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
   assert.ok(requests.some((file) => file.includes('/scene-')))
 })
+
+test('O horizonte acompanha o tema e a largura do rodapé ao voltar ao contato', async (t) => {
+  const p = await openPage(t)
+  await noWebGL(p)
+  await p.goto(portable + '?lang=pt#contato')
+  const footer = p.locator('#contato')
+  const canvas = footer.locator('canvas')
+  const ready = async () => {
+    await footer.scrollIntoViewIfNeeded()
+    await p.waitForFunction(() => {
+      const c = document.querySelector('#contato canvas')
+      return c.width === innerWidth && c.height === c.clientHeight
+    })
+  }
+  await p.evaluate(() => document.fonts.ready)
+  await ready()
+  const day = await canvas.evaluate((c) => c.toDataURL())
+  await footer.locator('.to-top').click()
+  await p.waitForFunction(() => scrollY === 0)
+  await p.locator('[data-light]').click()
+  await footer.scrollIntoViewIfNeeded()
+  await p.waitForFunction(
+    (before) => document.querySelector('#contato canvas').toDataURL() !== before,
+    day
+  )
+
+  await p.setViewportSize({ width: 360, height: 800 })
+  await ready()
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert(await footer.locator('a[href^="mailto:"]').isVisible())
+  assert.equal(await canvas.getAttribute('aria-hidden'), 'true')
+})

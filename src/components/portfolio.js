@@ -1,3 +1,5 @@
+import { mountHorizon } from './horizon.js'
+
 export function renderPortfolio(ui, device, openRoute) {
   const {
     root,
@@ -75,17 +77,16 @@ export function renderPortfolio(ui, device, openRoute) {
    .join('')}</div></section></div></div>`
   }
 
-  function traces() {
-    return `<svg aria-hidden="true" class="wire" viewBox="0 0 440 148" fill="none" stroke="currentColor">
-  ${Array.from({ length: 22 }, (_, i) => `<rect transform="matrix(.866 .47 -.866 .47 220 ${-85 + i * 4.8})" width="227" height="227" rx="28" stroke-width="1.5" opacity="${0.23 + i * 0.027}"/>`).join('')}
- </svg>`
-  }
   function footer() {
     const up = t('Voltar ao início', 'Back to top')
-    return `<footer id="contato" class="wrap closeout percurso" aria-label="${labels.contato}">
- ${traces()}
- <div class="invitation"><h2>${t('Fale comigo', 'Get in touch')}</h2>${mailTools()}</div>${socials()}
- <a class="to-top" href="#portfolio" aria-label="${up}" title="${up}">${icon('up', 19)}</a></footer>`
+    return `<footer id="contato" class="lake" aria-label="${labels.contato}">
+  <canvas class="shore" aria-hidden="true"></canvas>
+  <div class="wrap lake-layout">
+    <div class="lake-mail"><h2>${t('Fale comigo', 'Get in touch')}</h2>${mailTools()}</div>
+    ${socials()}
+    <a class="to-top" href="#portfolio" aria-label="${up}" title="${up}">${icon('up', 19)}</a>
+  </div>
+ </footer>`
   }
 
   const {
@@ -136,6 +137,7 @@ export function renderPortfolio(ui, device, openRoute) {
       ${ending()}
     </main>${footer()}`
 
+  mountHorizon(root.querySelector('.shore'))
   for (const link of root.querySelectorAll('.route-link')) {
     link.setAttribute('aria-haspopup', 'dialog')
     link.title = t('Abrir no computador', 'Open on desktop')
