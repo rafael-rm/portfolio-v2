@@ -86,12 +86,42 @@ function flock(c, x, y, tint) {
     c.stroke()
   }
 }
-function inlet(c, random) {
-  fill(c, ['#17359f', '#7086ed', '#f2a6b2', '#ffd49b', '#6a70d5'])
-  glow(c, 1148, 440, 674, '#ffba6fda')
-  glow(c, 1148, 440, 238, '#ffdfacf7')
-  disc(c, 1148, 440, 89, '#fff9d6')
-  flock(c, 815, 291, '#3a366c')
+function seededRandom(seed) {
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647
+}
+
+function stars(c) {
+  // A separate sequence keeps every tree and ripple in place when night falls.
+  const random = seededRandom(341)
+  c.save()
+  for (let i = 0; i < 630; i++) {
+    const x = random() * 1680
+    const y = random() * 560
+    const distance = Math.hypot(x - 1148, y - 440)
+    if (distance < 96) continue
+    const scale = random() ** 4
+    c.globalAlpha = (0.3 + scale * 0.7) * (1 - y / 730) * Math.min(1, distance / 380)
+    if (scale > 0.84) glow(c, x, y, 7, '#a1c7ff75')
+    disc(c, x, y, 0.55 + scale * 1.5, '#edf6ff')
+  }
+  c.restore()
+}
+
+function inlet(c, random, night) {
+  if (night) {
+    fill(c, ['#080e29', '#1b2c65', '#565eaa', '#8985bd', '#293776'])
+    glow(c, 1148, 440, 674, '#5164bdc9')
+    glow(c, 1148, 440, 335, '#8cb9ffb5')
+    glow(c, 1148, 440, 165, '#c9e4ffb8')
+    stars(c)
+    disc(c, 1148, 440, 89, '#e5f6ff')
+  } else {
+    fill(c, ['#17359f', '#7086ed', '#f2a6b2', '#ffd49b', '#6a70d5'])
+    glow(c, 1148, 440, 674, '#ffba6fda')
+    glow(c, 1148, 440, 238, '#ffdfacf7')
+    disc(c, 1148, 440, 89, '#fff9d6')
+  }
+  flock(c, 815, 291, night ? '#101d4c' : '#3a366c')
   const layer = (...args) => ridge(c, random, ...args)
   layer(
     [
@@ -106,8 +136,8 @@ function inlet(c, random) {
       [1551, 531],
       [1680, 468],
     ],
-    '#a57cca',
-    '#ffc8bd',
+    night ? '#464f94' : '#a57cca',
+    night ? '#9592c5' : '#ffc8bd',
     658
   )
   layer(
@@ -121,8 +151,8 @@ function inlet(c, random) {
       [1483, 453],
       [1680, 341],
     ],
-    '#5362b3',
-    '#bb99cf',
+    night ? '#263476' : '#5362b3',
+    night ? '#6266ab' : '#bb99cf',
     660
   )
   layer(
@@ -135,12 +165,15 @@ function inlet(c, random) {
       [1331, 612],
       [1680, 499],
     ],
-    '#3b4a98',
-    '#6b71c3',
+    night ? '#1b295f' : '#3b4a98',
+    night ? '#424a91' : '#6b71c3',
     679,
     24
   )
-  water(c, random, 679, ['#ffcca7', '#988ddb', '#3f52b5', '#192367'], 1148, '#ffedc4')
+  const lake = night
+    ? ['#818fdf', '#4256af', '#24397e', '#0b1a4a']
+    : ['#ffcca7', '#988ddb', '#3f52b5', '#192367']
+  water(c, random, 679, lake, 1148, night ? '#cfeaff' : '#ffedc4')
   layer(
     [
       [0, 328],
@@ -152,8 +185,8 @@ function inlet(c, random) {
       [1466, 662],
       [1680, 533],
     ],
-    '#192266',
-    '#3949a1',
+    night ? '#101946' : '#192266',
+    night ? '#263777' : '#3949a1',
     742,
     40
   )
@@ -167,8 +200,8 @@ function inlet(c, random) {
       [1390, 1032],
       [1680, 703],
     ],
-    '#122560',
-    '#243685',
+    night ? '#0a1339' : '#122560',
+    night ? '#172354' : '#243685',
     867,
     64
   )
@@ -182,8 +215,8 @@ function inlet(c, random) {
       [1464, 966],
       [1680, 727],
     ],
-    '#0e1745',
-    '#09153f',
+    night ? '#080d22' : '#0e1745',
+    night ? '#090f26' : '#09153f',
     1160,
     99
   )
@@ -233,12 +266,11 @@ function drawIcon(c, name) {
     )
   )
 }
-export function wallpaper() {
-  let seed = 77
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+export function wallpaper(night) {
+  const random = seededRandom(77)
   const c = surface(1680, 1050)
   c.save()
-  inlet(c, random)
+  inlet(c, random, night)
   c.restore()
   // Fine dither keeps the sky and polished surfaces smooth on low-depth screens.
   const pixels = c.getImageData(0, 0, 1680, 1050)
@@ -284,8 +316,8 @@ function shortcutHover(background, x, y, w, h) {
   return c
 }
 
-export function desktopArt({ profile, labels }) {
-  const wall = wallpaper()
+export function desktopArt({ profile, labels }, night) {
+  const wall = wallpaper(night)
   const icons = ['api', 'terminal'].map((name) => {
     const c = surface(240, 240)
     c.scale(2.4, 2.4)
@@ -334,5 +366,5 @@ export function desktopArt({ profile, labels }) {
     })
     return { canvas: c.canvas, targets }
   }
-  return { wall, icons, paint, initials: profile.initials }
+  return { wall, icons, screen: paint(), initials: profile.initials }
 }

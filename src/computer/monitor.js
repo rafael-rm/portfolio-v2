@@ -91,7 +91,7 @@ function screen(root, w, h, x, y, z, r, art) {
   const geo = new T.ShapeGeometry(outline(w, h, r), 12)
   const uv = geo.attributes.uv
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w + 0.5, uv.getY(i) / h + 0.5)
-  const image = art.paint()
+  const image = art.screen
   const map = texture(image.canvas)
   const glass = mesh(root, geo, x, y, z, new T.MeshBasicMaterial({ map }))
   glass.userData.targets = image.targets.map(({ hover, ...target }) => ({

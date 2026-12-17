@@ -256,6 +256,16 @@ export function makeScene(canvas, art, activate, { reduced, t }) {
     request()
   }
   return {
+    setScreen({ canvas, targets }) {
+      // Reuse the GPU textures so the pose, focus and any active highlight survive.
+      glass.material.map.image = canvas
+      glass.material.map.needsUpdate = true
+      for (const { name, map } of glass.userData.targets) {
+        map.image = targets.find((target) => target.name === name).hover
+        map.needsUpdate = true
+      }
+      request()
+    },
     setState(on) {
       highlight(null)
       target.state = on ? 1 : 0

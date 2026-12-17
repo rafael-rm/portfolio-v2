@@ -86,7 +86,7 @@ export function terminal(ui) {
     now()
     setInterval(now, 15000)
 
-    const wall = wallpaper()
+    const wall = wallpaper(ui.initialNight)
     wall.className = 'wallpaper'
     wall.setAttribute('aria-hidden', 'true')
     root.prepend(wall)

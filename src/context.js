@@ -18,6 +18,10 @@ export function createContext(win) {
     } catch {}
     return 'pt'
   }
+  let initialNight = false
+  try {
+    initialNight = win.localStorage.getItem('camadas.theme') === 'dark'
+  } catch {}
   const language = preferredLanguage()
   const t = (pt, en) => (language === 'en' ? en : pt)
   const profile = createProfile(data, language)
@@ -75,6 +79,7 @@ export function createContext(win) {
     profile,
     labels,
     language,
+    initialNight,
     catalog,
     viewURL,
     changeLanguage,

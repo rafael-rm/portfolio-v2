@@ -235,6 +235,10 @@
   color: #cde3ff;
 }
 @media (max-width: 970px) and (orientation: portrait) {
+  .workspace > canvas {
+    /* Keep the sun or moon at its original horizontal position when cropping. */
+    object-position: 68.33% center;
+  }
   .workspace {
     height: 88dvh;
   }

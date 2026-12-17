@@ -1,5 +1,5 @@
 const apps = ['api', 'terminal']
-export function desktop(ui, art) {
+export function desktop(ui, getArt) {
   const { t, labels, profile, viewURL, reduced, escapeText, icon } = ui
   const menu = t('Área de trabalho', 'Desktop')
   const back = t('Voltar ao portfólio', 'Back to portfolio')
@@ -33,8 +33,7 @@ export function desktop(ui, art) {
   const openFrames = new Map()
   let active = null,
     timer
-  shell.prepend(art.wall)
-  for (const { name, canvas } of art.icons) {
+  for (const { name, canvas } of getArt().icons) {
     for (const section of [launch, tabs]) {
       const trigger = document.createElement('button')
       trigger.dataset.open = name
@@ -160,6 +159,11 @@ export function desktop(ui, art) {
   })
   return function wake(rect, name, hash) {
     if (shell.open) return
+    const { wall } = getArt()
+    if (wall.parentNode !== shell) {
+      el('canvas')?.remove()
+      shell.prepend(wall)
+    }
     fit()
     clock()
     timer = setInterval(clock, 15000)

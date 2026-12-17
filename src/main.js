@@ -13,21 +13,21 @@ function home(ui) {
   const { root, t, labels, icon } = ui
   const name = t('Estúdio Linha', 'Line desktop')
 
-  let night = false
-  try {
-    night = localStorage.getItem('camadas.theme') === 'dark'
-  } catch {}
+  let night = ui.initialNight
   const open = t('Abrir computador', 'Open computer')
   const rotation = t(
     'Arraste ou use as setas para girar. Home restaura o ângulo.',
     'Drag or use the arrow keys to rotate. Home resets the angle.'
   )
-  let art, wake, scene
+  let wake, scene, updateScreen
+  // Generate each theme only on first use, including its frosted shortcut backgrounds.
+  const artwork = new Map()
   function getArt() {
-    return (art ??= desktopArt(ui))
+    if (!artwork.has(night)) artwork.set(night, desktopArt(ui, night))
+    return artwork.get(night)
   }
   function openDesktop(rect, action, hash) {
-    wake ??= desktop(ui, getArt())
+    wake ??= desktop(ui, getArt)
     wake(rect, action, hash)
   }
   const openRoute = (hash) => openDesktop(null, 'api', hash)
@@ -52,6 +52,7 @@ function home(ui) {
     theme.title = night ? t('Modo claro', 'Light mode') : t('Modo escuro', 'Dark mode')
     theme.setAttribute('aria-label', theme.title)
     theme.innerHTML = icon(night ? 'sun' : 'moon', 18)
+    updateScreen?.(getArt().screen)
   }
   applyTheme()
   theme.onclick = () => {
@@ -95,11 +96,17 @@ function home(ui) {
       console.warn('3D unavailable', error)
     }
     if (scene) {
+      updateScreen = scene.setScreen
       mechanism.disabled = false
       return
     }
     mechanism.hidden = true
-    const fallback = getArt().paint().canvas
+    figure.classList.add('no-gl')
+    canvas.setAttribute('aria-label', open)
+    updateScreen = drawFallback
+    drawFallback(getArt().screen)
+  }
+  function drawFallback({ canvas: fallback }) {
     canvas.width = fallback.width
     canvas.height = fallback.height
     const surface = canvas.getContext('2d')
@@ -109,8 +116,6 @@ function home(ui) {
       canvas.style.backgroundImage = 'url(' + fallback.toDataURL() + ')'
       canvas.style.backgroundSize = 'cover'
     }
-    figure.classList.add('no-gl')
-    canvas.setAttribute('aria-label', open)
   }
 }
 

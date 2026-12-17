@@ -357,3 +357,42 @@ test('O horizonte acompanha o tema e a largura do rodapé ao voltar ao contato',
   assert(await footer.locator('a[href^="mailto:"]').isVisible())
   assert.equal(await canvas.getAttribute('aria-hidden'), 'true')
 })
+
+test('O papel de parede acompanha o tema no monitor, na área de trabalho e no Terminal', async (t) => {
+  const p = await openPage(t, 360)
+  await noWebGL(p)
+  await p.goto(portable)
+  await p.locator('.machine.no-gl').waitFor()
+  // Sample the open sky, away from the app shortcuts and the system bar.
+  const sky = (selector) =>
+    p.locator(selector).evaluate((c) => {
+      const [r, g, b] = c.getContext('2d').getImageData(c.width / 2, c.height / 5, 1, 1).data
+      return r + g + b
+    })
+  async function desktopSky() {
+    await p.locator('[data-wake]').tap()
+    const color = await sky('.workspace > canvas')
+    await p.locator('[data-control=exit]').tap()
+    return color
+  }
+  const screen = '.machine canvas'
+  const day = await sky(screen)
+  const desktopDay = await desktopSky()
+  await p.locator('[data-light]').tap()
+  const night = await sky(screen)
+  const desktopNight = await desktopSky()
+  assert(night < day)
+  assert(desktopNight < desktopDay)
+
+  await p.reload()
+  await p.locator('.machine.no-gl').waitFor()
+  assert.equal(await sky(screen), night)
+  await p.goto(portable + '?view=terminal')
+  assert.equal(await sky('.wallpaper'), desktopNight)
+
+  await p.goto(portable)
+  await p.locator('.machine.no-gl').waitFor()
+  await p.locator('[data-light]').tap()
+  assert.equal(await sky(screen), day)
+  assert.equal(await desktopSky(), desktopDay)
+})
