@@ -12,6 +12,10 @@ import './styles/desktop.css'
 
 function home(ui) {
   const { root, icon } = ui
+  // Resolve both icons before language changes move the document between / and /en/.
+  for (const link of document.head.querySelectorAll('link[rel$="icon"][href^="."]')) {
+    link.setAttribute('href', link.href)
+  }
   let night = ui.initialNight
   let workspace, scene, updateScreen
   const artwork = new Map()

@@ -89,14 +89,17 @@ async function render(raw, portable = false) {
   const [entry, { cssBundle }] = Object.entries(metafile.outputs).find(
     ([, output]) => output.entryPoint === 'src/main.js'
   )
-  if (!portable) assets.set('site-icon.png', await readFile(join(root, 'src/assets/site-icon.png')))
+  const favicon = await readFile(join(root, 'src/assets/favicon.svg'), 'utf8')
+  if (!portable) {
+    assets.set('favicon.svg', favicon)
+    assets.set('site-icon.png', await readFile(join(root, 'src/assets/site-icon.png')))
+  }
   const inline = (name) => Buffer.from(assets.get(name)).toString('utf8')
   const fonts = Object.keys(metafile.inputs).filter((file) => file.endsWith('.woff2'))
   const licenses = await Promise.all(
     fonts.map((file) => readFile(join(root, file.replace(/\.woff2$/, '-LICENSE.txt')), 'utf8'))
   )
   licenses.push(await readFile(new URL('../LICENSE', import.meta.resolve('three')), 'utf8'))
-  const favicon = encodeURIComponent(await readFile(join(root, 'src/assets/favicon.svg'), 'utf8'))
   function page(lang, prefix = './') {
     const profile = createProfile(raw, lang)
     const seo = metadata(profile, lang)
@@ -110,6 +113,10 @@ async function render(raw, portable = false) {
     )
     // Keep user-provided text from ending the inline JSON-LD script.
     const structured = JSON.stringify(seo.person).replaceAll('<', '\\u003c')
+    const icons = portable
+      ? `<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,${encodeURIComponent(favicon)}">`
+      : `<link rel="icon" type="image/svg+xml" sizes="any" href="${prefix}assets/favicon.svg">
+<link rel="apple-touch-icon" href="${prefix}assets/site-icon.png">`
     const styles = portable
       ? `<style>${inline('main.css')}</style>`
       : `<link rel="stylesheet" href="${prefix}assets/${basename(cssBundle)}">`
@@ -127,7 +134,7 @@ async function render(raw, portable = false) {
 ${links.join('\n')}
 ${meta.join('\n')}
 <script type="application/ld+json">${structured}</script>
-<link rel="icon" href="data:image/svg+xml,${favicon}">
+${icons}
 ${styles}
 </head>
 <body>
@@ -160,6 +167,7 @@ if (dev) {
     '.css': 'text/css; charset=utf-8',
     '.woff2': 'font/woff2',
     '.png': 'image/png',
+    '.svg': 'image/svg+xml',
   }
   let assets = new Map()
   createServer(async (request, response) => {

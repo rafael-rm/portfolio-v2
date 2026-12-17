@@ -312,6 +312,12 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   await noWebGL(p)
   const requests = await serveSite(p)
   const site = web + 'portfolio/'
+  async function checkIcons() {
+    const icons = await p
+      .locator('link[rel$="icon"]')
+      .evaluateAll((links) => links.map((link) => link.href))
+    assert.deepEqual(icons, [site + 'assets/favicon.svg', site + 'assets/site-icon.png'])
+  }
   const response = await p.goto(site)
   assert.match(await response.text(), /lang="pt-BR"/)
   const filter = p.locator('[data-kind]:not([data-kind=all])').first()
@@ -325,6 +331,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   const language = p.locator('.topbar [data-lang]')
   await language.tap()
   await p.waitForURL(site + 'en/**')
+  await checkIcons()
   assert.equal(await p.locator('html').getAttribute('lang'), 'en')
   assert.equal(await p.locator('[property="og:locale"]').getAttribute('content'), 'en_US')
   assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), data.siteUrl + 'en/')
@@ -366,6 +373,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   assert.match(html, /property="og:locale" content="en_US"/)
   await language.tap()
   assert.equal(new URL(p.url()).pathname, '/portfolio/')
+  await checkIcons()
 })
 
 test('API e Terminal publicados dispensam o Three.js e a API direta mantém Voltar', async (t) => {
