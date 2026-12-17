@@ -43,6 +43,11 @@ function tags(list, path) {
 }
 export function validate(data) {
   const { profile, contact, experience, skills, projects, certificates } = data
+  const site = https(data.siteUrl, 'siteUrl')
+  check(
+    !site.search && !site.hash && site.href === data.siteUrl && site.pathname.endsWith('/'),
+    'siteUrl'
+  )
   text(profile?.name, 'profile.name')
   template(profile.intro, 'profile.intro', profileTokens)
   for (const key of ['introWithoutCompany', 'focus', 'about'])

@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import data from '../portfolio.json' with { type: 'json' }
@@ -49,7 +49,7 @@ async function noWebGL(page) {
 }
 
 // Serve the static output under a subpath, without opening a port or accessing the network.
-async function serveSite(page) {
+async function serveSite(page, blocked = () => false) {
   const requests = []
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
@@ -61,6 +61,7 @@ async function serveSite(page) {
     )
       return route.abort()
     requests.push(file)
+    if (blocked(file)) return route.abort()
     return route.fulfill({ path: fileURLToPath(new URL('../dist/' + file, import.meta.url)) })
   })
   return requests
@@ -149,7 +150,11 @@ test('O histórico cheio não comprime o campo de comando nem corta os atalhos',
   }
   assert(await terminal.locator('.output').evaluate((el) => el.scrollHeight > el.clientHeight))
   assert.equal((await nav.boundingBox()).height, initialHeight)
-  for (const [width, height] of [[1366, 850], [360, 680], [360, 440]]) {
+  for (const [width, height] of [
+    [1366, 850],
+    [360, 680],
+    [360, 440],
+  ]) {
     await p.setViewportSize({ width, height })
     assert(await nav.evaluate((el) => el.scrollHeight === el.clientHeight))
     const bar = await nav.boundingBox()
@@ -322,6 +327,12 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   await p.waitForURL(site + 'en/**')
   assert.equal(await p.locator('html').getAttribute('lang'), 'en')
   assert.equal(await p.locator('[property="og:locale"]').getAttribute('content'), 'en_US')
+  assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), data.siteUrl + 'en/')
+  assert.equal(await p.locator('[property="og:url"]').getAttribute('content'), data.siteUrl + 'en/')
+  assert.equal(
+    JSON.parse(await p.locator('[type="application/ld+json"]').textContent()).url,
+    data.siteUrl + 'en/'
+  )
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
   assert.equal(await p.locator('#contato h2').innerText(), 'Get in touch')
   assert.equal(await p.locator('.machine canvas').getAttribute('aria-label'), 'Open computer')
@@ -335,6 +346,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   }
   await p.goBack()
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projetos')
+  assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), data.siteUrl)
   await p.goForward()
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
   await language.tap()
@@ -453,4 +465,153 @@ test('O papel de parede acompanha o tema no monitor, na área de trabalho e no T
   await p.locator('[data-light]').tap()
   assert.equal(await sky(screen), day)
   assert.equal(await desktopSky(), desktopDay)
+})
+
+test('O HTML publicado inclui o perfil, as duas traduções e as URLs do sitemap sem JavaScript', async (t) => {
+  const p = await browser.newPage({ javaScriptEnabled: false })
+  t.after(() => p.close())
+  await serveSite(p)
+  const file = (name) => readFileSync(new URL('../dist/' + name, import.meta.url), 'utf8')
+  assert.ok(file('robots.txt').includes('Sitemap: ' + data.siteUrl + 'sitemap.xml'))
+  const sitemap = file('sitemap.xml')
+  const urls = { 'pt-BR': data.siteUrl, en: data.siteUrl + 'en/', 'x-default': data.siteUrl }
+  for (const lang of ['pt-BR', 'en']) {
+    await p.goto(web + 'portfolio/' + (lang === 'en' ? 'en/' : ''))
+    assert.ok(sitemap.includes('<loc>' + urls[lang] + '</loc>'))
+    assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), urls[lang])
+    for (const [code, url] of Object.entries(urls)) {
+      assert.equal(await p.locator(`link[hreflang="${code}"]`).getAttribute('href'), url)
+    }
+    const person = JSON.parse(await p.locator('[type="application/ld+json"]').textContent())
+    assert.equal(person['@type'], 'Person')
+    assert.equal(person.url, urls[lang])
+    assert.equal(person.name, data.profile.name)
+    assert.equal(
+      await p.locator('meta[name="twitter:title"]').getAttribute('content'),
+      await p.title()
+    )
+    assert.equal(
+      await p.locator('meta[property="og:image"]').getAttribute('content'),
+      data.siteUrl + 'assets/site-icon.png'
+    )
+    assert.equal(await p.locator('main li a').count(), data.projects.length)
+  }
+})
+
+test('Voltar e recarregar a raiz mantém a página em português', async (t) => {
+  const p = await openPage(t)
+  await noWebGL(p)
+  await serveSite(p)
+  await p.goto(web + 'portfolio/')
+  await p.locator('[data-lang]').click()
+  await p.goBack()
+  await p.reload()
+  assert.equal(await p.locator('#projetos h2').innerText(), 'Projetos')
+  assert.equal(await p.locator('html').getAttribute('lang'), 'pt-BR')
+})
+
+test('A tecnologia acompanha a URL ao compartilhar, traduzir, voltar e limpar filtros', async (t) => {
+  if (!data.projects.length) return t.skip('Sem projetos')
+  const p = await openPage(t)
+  await serveSite(p)
+  await p.goto(web + 'portfolio/?view=api&lang=pt#projetos')
+  const filter = p.locator('.params button').nth(1)
+  const tech = await filter.getAttribute('data-tech')
+  await filter.click()
+  assert.equal(new URL(p.url()).searchParams.get('tech'), tech)
+  await p.locator('.api-bar [data-lang]').click()
+  await p.waitForURL('**/en/**')
+  assert.equal(await filter.getAttribute('aria-pressed'), 'true')
+  await p.locator('pre code a').first().click()
+  await p.locator('.params').waitFor({ state: 'detached' })
+  await p.goBack()
+  assert.equal(await filter.getAttribute('aria-pressed'), 'true')
+  await p.locator('[data-tech=""]').click()
+  assert.equal(new URL(p.url()).searchParams.has('tech'), false)
+  await p.reload()
+  await p.locator('.params').waitFor()
+  assert.equal(await p.locator('pre code a').count(), data.projects.length)
+})
+
+test('Consulta pendente bloqueia filtros e o novo recurso recebe foco por teclado', async (t) => {
+  const p = await openPage(t)
+  await serveSite(p)
+  await p.goto(web + 'portfolio/?view=api#projetos')
+  const select = p.locator('.endpoint select')
+  await select.selectOption('perfil')
+  assert.equal(await p.locator('[data-tech]:enabled').count(), 0)
+  assert.equal(await select.inputValue(), 'perfil')
+  await p.locator('#run').press('Enter')
+  await p.locator('main h1:focus').waitFor()
+  assert.equal(await select.inputValue(), 'perfil')
+  await p.keyboard.press('Tab')
+  assert(await select.evaluate((el) => document.activeElement === el))
+  await p.keyboard.press('Control+k')
+  const term = p.getByRole('combobox', { name: 'Buscar' })
+  await term.fill('/v1/projects')
+  await term.press('Enter')
+  await p.locator('main h1:focus').waitFor()
+  assert.equal(await select.inputValue(), 'projetos')
+  assert(await p.locator('[data-tech=""]').isEnabled())
+})
+
+test('GET fica em uma linha em rotas longas no celular', async (t) => {
+  if (!data.projects.length) return t.skip('Sem projetos')
+  const p = await openPage(t, 360)
+  await serveSite(p)
+  const longest = data.projects.reduce((a, b) => (a.id.length > b.id.length ? a : b))
+  await p.goto(web + 'portfolio/?view=api#' + longest.id)
+  const method = p.locator('.endpoint > span')
+  await method.waitFor()
+  await p.evaluate(() => document.fonts.ready)
+  for (const width of [320, 360, 390, 430, 480]) {
+    await p.setViewportSize({ width, height: 800 })
+    assert(
+      await method.evaluate((el) => el.clientHeight < 2 * parseFloat(getComputedStyle(el).fontSize))
+    )
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+})
+
+test('O computador mantém Esc e permite repetir o carregamento de cada programa', async (t) => {
+  const p = await openPage(t)
+  await noWebGL(p)
+  let blocked
+  await serveSite(p, (file) => blocked && file.startsWith('assets/' + blocked + '-'))
+  await p.goto(web + 'portfolio/')
+  for (const app of ['api', 'terminal']) {
+    blocked = app
+    const trigger = p.locator(`.shortcuts [data-open="${app}"]`)
+    if (app === 'api') await p.locator('#projetos .route-link').click()
+    else await trigger.click()
+    const frame = p.frameLocator(`iframe[src*="view=${app}"]`)
+    const retry = frame.locator('[data-retry]')
+    await retry.press('Escape')
+    await trigger.click()
+    blocked = null
+    await retry.click()
+    await frame.locator(app === 'api' ? '.endpoint' : '#command').waitFor()
+    await p.locator('[data-control=min]').click()
+  }
+})
+
+test('Links diretos abrem API e Terminal mesmo sem desenho 2D', async (t) => {
+  const p = await openPage(t, 360)
+  await serveSite(p)
+  await p.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind === '2d' ? null : original.call(this, kind, ...args)
+    }
+  })
+  const site = web + 'portfolio/en/'
+  await p.goto(site)
+  await p.locator('.machine .app-links a').first().waitFor()
+  await p.locator('#projetos .route-link').click()
+  assert.equal(await p.locator('.endpoint b').innerText(), '/v1/projects')
+  await p.goto(site)
+  await p.locator('.app-links a[href*="view=terminal"]').click()
+  await p.locator('#command').fill('projects')
+  await p.locator('#command').press('Enter')
+  assert.match(await p.locator('.echo').last().innerText(), /projects$/)
 })

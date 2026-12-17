@@ -3,6 +3,34 @@ import assert from 'node:assert/strict'
 import data from '../portfolio.json' with { type: 'json' }
 import { createProfile, projectList, resources } from '../src/model.js'
 import { validate } from '../scripts/validate.js'
+import { metadata } from '../src/metadata.js'
+
+test('A URL pública precisa ser uma base HTTPS sem consulta ou fragmento', () => {
+  for (const siteUrl of [
+    'http://example.com/',
+    'https://example.com/en',
+    'https://example.com/?a=1',
+    'https://example.com/#x',
+  ]) {
+    assert.throws(() => validate({ ...data, siteUrl }), /siteUrl/)
+  }
+})
+
+test('A identidade, o idioma e os dados de SEO vêm do mesmo perfil', () => {
+  const raw = structuredClone(data)
+  raw.siteUrl = 'https://example.org/site/'
+  raw.profile.name = 'Ana Silva'
+  for (const e of raw.experience) for (const p of e.positions) if (!p.end) p.end = p.start
+  validate(raw)
+  const profile = createProfile(raw, 'en')
+  const { person, tags, url } = metadata(profile, 'en')
+  assert.equal(profile.brand, 'example.org')
+  assert.equal(url, raw.siteUrl + 'en/')
+  assert.equal(person.name, raw.profile.name)
+  assert.equal(person.worksFor, undefined)
+  assert.equal(tags['twitter:description'], profile.intro)
+  assert.equal(tags['og:image'], raw.siteUrl + 'assets/site-icon.png')
+})
 
 test('O conteúdo publicado é válido em ambos os idiomas', () => {
   validate(data)
@@ -135,7 +163,7 @@ test('Conteúdo incompleto, link inseguro e rota duplicada impedem a publicaçã
   assert.throws(() => validate(changed), /contact\.github/)
 })
 
-test('Os atalhos do E4 apontam para os dados do perfil nos dois idiomas', () => {
+test('Os atalhos do portfólio apontam para os dados do perfil nos dois idiomas', () => {
   for (const lang of ['pt', 'en']) {
     const profile = createProfile(data, lang)
     const { sections } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})

@@ -9,6 +9,7 @@ export function mountPortfolio({ root, icon }) {
         <div></div>
         <figure class="machine" data-device="linha">
           <canvas tabindex="0" role="button" aria-haspopup="dialog"></canvas>
+          <div class="app-links" hidden></div>
           <figcaption>
             <button data-wake aria-haspopup="dialog"></button>
             <button data-mechanism disabled aria-pressed="false">${icon('tilt', 20)}</button>
@@ -44,6 +45,9 @@ export function renderPortfolio(ui, openRoute) {
   } = ui
   const { jobs, groups, about, certificates } = profile
   const { sections } = catalog
+  root.querySelector('.app-links').innerHTML = `
+    <a href="${viewURL('api')}">${icon('code')}${labels.api}</a>
+    <a href="${viewURL('terminal')}">${icon('terminal')}${labels.terminal}</a>`
   function apiRoute(id) {
     const { path } = sections.find((section) => section.id === id)
     return `<a class="route-link" href="${viewURL('api')}#${id}" title="${labels.api}"><b>GET</b> ${path}${icon('upRight', 15)}</a>`
@@ -155,13 +159,13 @@ export function renderPortfolio(ui, openRoute) {
   root.querySelector('.lake-layout').innerHTML = footer()
 
   for (const link of root.querySelectorAll('.route-link')) {
+    if (root.querySelector('.machine.links-only')) continue
     link.setAttribute('aria-haspopup', 'dialog')
     link.title = t('Abrir no computador', 'Open on desktop')
     link.addEventListener('click', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0)
         return
-      event.preventDefault()
-      openRoute(link.hash)
+      if (openRoute(link.hash)) event.preventDefault()
     })
   }
   const filters = [...root.querySelectorAll('[data-kind]')]

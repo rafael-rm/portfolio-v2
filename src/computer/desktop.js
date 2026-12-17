@@ -3,6 +3,7 @@ export function desktop(ui, getArt) {
   const { t, labels, profile, viewURL, reduced, escapeText, icon } = ui
   const menu = t('Área de trabalho', 'Desktop')
   const back = t('Voltar ao portfólio', 'Back to portfolio')
+  const { icons } = getArt()
   function button(key, label, glyph) {
     return `<button data-control="${key}" aria-label="${label}" title="${label}">${icon(glyph, 18)}</button>`
   }
@@ -25,7 +26,6 @@ export function desktop(ui, getArt) {
    ${button('close', t('Fechar programa', 'Close program'), 'close')}
    </div>
  </section>`
-  document.body.append(shell)
   const el = (q) => shell.querySelector(q)
   const launch = el('.shortcuts'),
     tabs = el('.running'),
@@ -33,7 +33,7 @@ export function desktop(ui, getArt) {
   const openFrames = new Map()
   let active = null,
     timer
-  for (const { name, canvas } of getArt().icons) {
+  for (const { name, canvas } of icons) {
     for (const section of [launch, tabs]) {
       const trigger = document.createElement('button')
       trigger.dataset.open = name
@@ -157,6 +157,7 @@ export function desktop(ui, getArt) {
     if (e.data === 'minimize') minimize()
     else if (apps.includes(e.data)) open(e.data)
   }
+  document.body.append(shell)
   window.addEventListener('message', onMessage)
   function wake(rect, name, hash) {
     if (shell.open) return

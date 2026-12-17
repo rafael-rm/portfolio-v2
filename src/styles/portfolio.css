@@ -847,6 +847,20 @@
 .layer-hero .machine [data-wake]:hover svg {
   color: inherit;
 }
+.machine.links-only .app-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+.app-links a {
+  padding: 12px;
+  color: var(--action);
+  background: var(--tint);
+  border-radius: 12px;
+  font-weight: 650;
+}
 .machine.no-gl {
   width: 95%;
   padding-bottom: 13%;

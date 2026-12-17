@@ -334,6 +334,28 @@ dialog .tags {
 [hidden] {
   display: none !important;
 }
+.static-profile {
+  padding-block: 6vh;
+}
+.static-profile p,
+.static-profile h2 {
+  margin-block: 1em;
+}
+.static-profile a {
+  display: inline;
+  margin-right: 8px;
+  text-decoration: underline;
+}
+.app-error {
+  padding: 12vh 6vw;
+  text-align: center;
+}
+.app-error p {
+  margin: 1rem auto;
+}
+.app-error [data-retry] {
+  margin-inline-end: 18px;
+}
 .courses {
   margin: 0;
   padding: 0;

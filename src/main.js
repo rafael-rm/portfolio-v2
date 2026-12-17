@@ -1,4 +1,5 @@
 import { createContext } from './context.js'
+import { metadata } from './metadata.js'
 import { createUI } from './components/ui.js'
 import { mountPortfolio, renderPortfolio } from './components/portfolio.js'
 import { connectApp, desktop } from './computer/desktop.js'
@@ -19,8 +20,17 @@ function home(ui) {
     return artwork.get(night).localize(ui)
   }
   function openDesktop(rect, action, hash) {
-    workspace ??= desktop(ui, getArt)
-    workspace.wake(rect, action, hash)
+    if (canvas.hidden) return false
+    try {
+      workspace ??= desktop(ui, getArt)
+      workspace.wake(rect, action, hash)
+      return true
+    } catch (error) {
+      workspace?.destroy()
+      workspace = undefined
+      useLinks(error)
+      return false
+    }
   }
   const openRoute = (hash) => openDesktop(null, 'api', hash)
   mountPortfolio(ui)
@@ -30,13 +40,32 @@ function home(ui) {
   const theme = btn('[data-light]')
   const mechanism = btn('[data-mechanism]')
 
+  function useLinks(error) {
+    console.warn('Desktop graphics unavailable', error)
+    updateScreen = undefined
+    canvas.hidden = mechanism.hidden = btn('[data-wake]').hidden = true
+    figure.classList.remove('no-gl')
+    figure.classList.add('links-only')
+    btn('.app-links').hidden = false
+    for (const link of root.querySelectorAll('.route-link')) {
+      link.removeAttribute('aria-haspopup')
+      link.title = ui.labels.api
+    }
+  }
+
   function applyTheme() {
     const { t } = ui
     document.body.classList.toggle('night-mode', night)
     theme.title = night ? t('Modo claro', 'Light mode') : t('Modo escuro', 'Dark mode')
     theme.setAttribute('aria-label', theme.title)
     theme.innerHTML = icon(night ? 'sun' : 'moon', 18)
-    updateScreen?.(getArt().screen)
+    if (updateScreen) {
+      try {
+        updateScreen(getArt().screen)
+      } catch (error) {
+        useLinks(error)
+      }
+    }
   }
 
   function translate(next) {
@@ -100,10 +129,17 @@ function home(ui) {
   // Give the content and controls a paint before drawing the wallpaper and starting WebGL.
   requestAnimationFrame(() => setTimeout(loadScene, 0))
   async function loadScene() {
+    if (canvas.hidden) return
+    const renderer = await import('./computer/scene.js').catch((error) => {
+      console.warn('3D module unavailable', error)
+    })
+    if (canvas.hidden) return
+    let art
     try {
-      const { makeScene } = await import('./computer/scene.js')
-      scene = makeScene(canvas, getArt(), activate, ui.reduced)
+      art = getArt()
+      scene = renderer?.makeScene(canvas, art, activate, ui.reduced)
     } catch (error) {
+      if (!art) return useLinks(error)
       console.warn('3D unavailable', error)
     }
     if (scene) {
@@ -115,7 +151,11 @@ function home(ui) {
     figure.classList.add('no-gl')
     canvas.setAttribute('aria-label', canvas.dataset.openLabel)
     updateScreen = drawFallback
-    drawFallback(getArt().screen)
+    try {
+      drawFallback(art.screen)
+    } catch (error) {
+      useLinks(error)
+    }
   }
   function drawFallback({ canvas: fallback }) {
     canvas.width = fallback.width
@@ -132,15 +172,16 @@ function home(ui) {
 }
 
 function updateMetadata({ language, profile, view, labels }) {
-  document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
-  document.title =
-    profile.name +
-    ' · ' +
-    (view === 'api' ? labels.api : view === 'terminal' ? labels.terminal : profile.role)
-  document.querySelector('meta[name=description]').content = profile.intro
-  document.querySelector('[property="og:title"]').content = document.title
-  document.querySelector('[property="og:description"]').content = profile.intro
-  document.querySelector('[property="og:locale"]').content = language === 'en' ? 'en_US' : 'pt_BR'
+  const { lang, title, url, tags, person } = metadata(profile, language)
+  document.documentElement.lang = lang
+  const program = view === 'api' || view === 'terminal'
+  document.title = program ? profile.name + ' · ' + labels[view] : title
+  document.querySelector('link[rel=canonical]').href = url
+  for (const [name, content] of Object.entries(tags)) {
+    document.querySelector(`meta[name="${name}"],meta[property="${name}"]`).content = content
+  }
+  document.querySelector('script[type="application/ld+json"]').textContent = JSON.stringify(person)
+  if (program) document.querySelector('meta[name=robots]').content = 'noindex,follow'
 }
 
 async function start() {
@@ -151,13 +192,20 @@ async function start() {
   document.body.className = isApi ? 'api' : isTerminal ? 'terminal' : 'camadas'
   updateMetadata(ui)
   let translate
-  if (isApi) (await import('./eggs/api.js')).api(ui)
-  else if (isTerminal) (await import('./eggs/terminal.js')).terminal(ui)
-  else {
+  if (isApi || isTerminal) {
+    connectApp(ui)
+    try {
+      if (isApi) (await import('./eggs/api.js')).api(ui)
+      else (await import('./eggs/terminal.js')).terminal(ui)
+    } catch (error) {
+      console.warn('Application unavailable', error)
+      showAppError(ui)
+      return
+    }
+  } else {
     translate = home(ui)
     window.addEventListener('popstate', () => switchLanguage(ui.fromHistory()))
   }
-  connectApp(ui)
 
   function switchLanguage(context) {
     if (!context) return
@@ -203,6 +251,18 @@ async function start() {
       document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
     )
   }
+}
+
+function showAppError({ root, t, embedded, returnLink, labels, view }) {
+  root.innerHTML = `<main class="app-error">
+    <h1>${labels[view]}</h1>
+    <p role="alert">${t('Não foi possível carregar o programa.', 'The app could not be loaded.')}</p>
+    <button class="action" data-retry>${t('Tentar novamente', 'Try again')}</button>
+    ${embedded ? `<button data-back>${t('Voltar', 'Back')}</button>` : returnLink()}
+  </main>`
+  root.querySelector('[data-retry]').onclick = () => location.reload()
+  if (embedded)
+    root.querySelector('[data-back]').onclick = () => parent.postMessage('minimize', '*')
 }
 
 start()

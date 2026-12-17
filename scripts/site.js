@@ -1,10 +1,11 @@
 import { build } from 'esbuild'
 import { createServer } from 'node:http'
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises'
 import { join, basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validate } from './validate.js'
 import { createProfile } from '../src/model.js'
+import { metadata, pageUrls } from '../src/metadata.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dev = process.argv.includes('--dev')
@@ -26,8 +27,9 @@ async function compile(raw, portable) {
     minify: !dev,
     format: portable ? 'iife' : 'esm',
     splitting: !portable,
+    entryNames: portable || dev ? '[name]' : '[name]-[hash]',
     chunkNames: '[name]-[hash]',
-    assetNames: '[name]',
+    assetNames: dev ? '[name]' : '[name]-[hash]',
     target: 'es2022',
     loader: { '.woff2': portable ? 'dataurl' : 'file' },
     plugins: [
@@ -49,9 +51,45 @@ async function readPortfolio() {
   validate(raw)
   return raw
 }
+
+function crawlerFiles(siteUrl) {
+  const locations = Object.values(pageUrls(siteUrl))
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${locations.map((url) => `  <url><loc>${escape(url)}</loc></url>`).join('\n')}
+</urlset>
+`
+  return new Map([
+    ['sitemap.xml', sitemap],
+    ['robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${new URL('sitemap.xml', siteUrl)}\n`],
+  ])
+}
+
+function staticProfile(profile, lang) {
+  const { name, role, intro, about, projects, contact } = profile
+  const list = projects
+    .map(
+      (project) =>
+        `<li><a href="${escape(project.url)}">${escape(project.name)}</a> — ${escape(project.summary)}</li>`
+    )
+    .join('')
+  return `<main class="static-profile wrap">
+  <h1>${escape(name)} · ${escape(role)}</h1>
+  <p>${escape(intro)}</p><p>${escape(about)}</p>
+  ${list ? `<h2>${lang === 'en' ? 'Projects' : 'Projetos'}</h2><ul>${list}</ul>` : ''}
+  <a href="mailto:${escape(contact.email)}">${escape(contact.email)}</a>
+  <a href="${escape(contact.github)}">GitHub</a>
+  <a href="${escape(contact.linkedin)}">LinkedIn</a>
+</main>`
+}
+
 async function render(raw, portable = false) {
   const { outputFiles, metafile } = await compile(raw, portable)
   const assets = new Map(outputFiles.map((file) => [basename(file.path), file.contents]))
+  const [entry, { cssBundle }] = Object.entries(metafile.outputs).find(
+    ([, output]) => output.entryPoint === 'src/main.js'
+  )
+  if (!portable) assets.set('site-icon.png', await readFile(join(root, 'src/assets/site-icon.png')))
   const inline = (name) => Buffer.from(assets.get(name)).toString('utf8')
   const fonts = Object.keys(metafile.inputs).filter((file) => file.endsWith('.woff2'))
   const licenses = await Promise.all(
@@ -61,30 +99,39 @@ async function render(raw, portable = false) {
   const favicon = encodeURIComponent(await readFile(join(root, 'src/assets/favicon.svg'), 'utf8'))
   function page(lang, prefix = './') {
     const profile = createProfile(raw, lang)
-    const title = escape(profile.name + ' · ' + profile.role)
-    const description = escape(profile.intro)
-    const email = escape(profile.contact.email)
+    const seo = metadata(profile, lang)
+    const alternate = { ...seo.urls, 'x-default': seo.urls['pt-BR'] }
+    const meta = Object.entries(seo.tags).map(([key, value]) => {
+      const attribute = /^(og|profile):/.test(key) ? 'property' : 'name'
+      return `<meta ${attribute}="${key}" content="${escape(value)}">`
+    })
+    const links = Object.entries(alternate).map(
+      ([code, url]) => `<link rel="alternate" hreflang="${code}" href="${escape(url)}">`
+    )
+    // Keep user-provided text from ending the inline JSON-LD script.
+    const structured = JSON.stringify(seo.person).replaceAll('<', '\\u003c')
     const styles = portable
       ? `<style>${inline('main.css')}</style>`
-      : `<link rel="stylesheet" href="${prefix}assets/main.css">`
+      : `<link rel="stylesheet" href="${prefix}assets/${basename(cssBundle)}">`
     const script = portable
       ? `<script>${inline('main.js')}</script>`
-      : `<script type="module" src="${prefix}assets/main.js"></script>`
+      : `<script type="module" src="${prefix}assets/${basename(entry)}"></script>`
     return `<!doctype html>
-<html lang="${lang === 'en' ? 'en' : 'pt-BR'}"${portable ? '' : ' data-site-root="' + prefix + '"'}>
+<html lang="${seo.lang}"${portable ? '' : ' data-site-root="' + prefix + '"'}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>${title}</title>
-<meta name="description" content="${description}">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${description}">
-<meta property="og:locale" content="${lang === 'en' ? 'en_US' : 'pt_BR'}">
+<title>${escape(seo.title)}</title>
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="${escape(seo.url)}">
+${links.join('\n')}
+${meta.join('\n')}
+<script type="application/ld+json">${structured}</script>
 <link rel="icon" href="data:image/svg+xml,${favicon}">
 ${styles}
 </head>
 <body>
-<div id="portfolio"><h1>${title}</h1><p>${description}</p><a href="mailto:${email}">${email}</a></div>
+<div id="portfolio">${staticProfile(profile, lang)}</div>
 <dialog aria-labelledby="dialog-title"></dialog>
 ${script}
 <script type="text/plain" id="licenses">${licenses.join('\n')}</script>
@@ -94,18 +141,39 @@ ${script}
   return { page, assets }
 }
 
+// Prune only obsolete compiler outputs after the new pages and assets are in place.
+async function pruneAssets(directory, assets) {
+  // Match current output basenames with or without a previous esbuild hash.
+  const unversioned = (name) => name.replace(/-[A-Z0-9]{8}(?=\.(?:js|css|woff2)$)/, '')
+  const generated = new Set(Array.from(assets.keys(), unversioned))
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isFile() && !assets.has(entry.name) && generated.has(unversioned(entry.name))) {
+      await unlink(join(directory, entry.name))
+    }
+  }
+}
+
 if (dev) {
   const port = Number(process.argv.at(-1))
   const types = {
     '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.woff2': 'font/woff2',
+    '.png': 'image/png',
   }
   let assets = new Map()
   createServer(async (request, response) => {
     try {
       const { pathname, searchParams } = new URL(request.url, 'http://localhost')
       response.setHeader('Cache-Control', 'no-store')
+      if (pathname === '/sitemap.xml' || pathname === '/robots.txt') {
+        const files = crawlerFiles((await readPortfolio()).siteUrl)
+        const type = pathname.endsWith('.xml') ? 'application/xml' : 'text/plain'
+        response
+          .writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
+          .end(files.get(pathname.slice(1)))
+        return
+      }
       if (pathname === '/en') {
         response
           .writeHead(302, { Location: '/en/' + new URL(request.url, 'http://localhost').search })
@@ -139,13 +207,17 @@ if (dev) {
   const dist = join(root, 'dist')
   await mkdir(join(dist, 'assets'), { recursive: true })
   await mkdir(join(dist, 'en'), { recursive: true })
+  await Promise.all(
+    Array.from(site.assets, ([name, contents]) => writeFile(join(dist, 'assets', name), contents))
+  )
   await Promise.all([
     writeFile(join(root, 'index.html'), portable.page('pt')),
     writeFile(join(dist, 'index.html'), site.page('pt')),
     writeFile(join(dist, 'en/index.html'), site.page('en', '../')),
-    ...Array.from(site.assets, ([name, contents]) =>
-      writeFile(join(dist, 'assets', name), contents)
+    ...Array.from(crawlerFiles(raw.siteUrl), ([name, contents]) =>
+      writeFile(join(dist, name), contents)
     ),
   ])
+  await pruneAssets(join(dist, 'assets'), site.assets)
   console.log('OK', join(root, 'index.html'), dist)
 }

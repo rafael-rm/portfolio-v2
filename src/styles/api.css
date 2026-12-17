@@ -161,6 +161,10 @@
   color: #85e2c1;
   font: 650 14px var(--mono);
 }
+.endpoint > span {
+  flex: none;
+  white-space: nowrap;
+}
 .endpoint label {
   gap: 14px;
   position: relative;
@@ -477,6 +481,10 @@
 .params button[aria-pressed='true'] {
   color: var(--action);
   background: #393254;
+}
+.params button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 .api .api-side nav {
   gap: 2px;

@@ -16,7 +16,8 @@ export function createContext(win) {
   function preferredLanguage() {
     const fromURL = params.get('lang')
     if (fromURL === 'pt' || fromURL === 'en') return fromURL
-    if (siteRoot && document.documentElement.lang === 'en') return 'en'
+    // Hosted routes must keep their language on Back, reload and shared links.
+    if (siteRoot) return document.documentElement.lang === 'en' ? 'en' : 'pt'
     try {
       if (win.localStorage.getItem('portfolio.language') === 'en') return 'en'
     } catch {}
@@ -39,9 +40,11 @@ export function createContext(win) {
   }
 
   function changeLanguage(next) {
-    try {
-      win.localStorage.setItem('portfolio.language', next)
-    } catch {}
+    if (!siteRoot) {
+      try {
+        win.localStorage.setItem('portfolio.language', next)
+      } catch {}
+    }
     const url = new URL(location.href)
     if (siteRoot) url.pathname = new URL(next === 'en' ? 'en/' : './', siteRoot).pathname
     url.searchParams.set('lang', next)

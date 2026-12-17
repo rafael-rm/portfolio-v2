@@ -32,6 +32,12 @@ export function api(ui) {
   const route = (entry) => entry.path
   const toTerminal = `<a class="api-shell-link" href="${viewURL('terminal')}" title="Terminal" aria-label="Terminal">${icon('terminal', 18)}<span>Terminal</span></a>`
   let reader = false
+  const syncTech = !ui.embedded && location.protocol !== 'file:'
+  function readTech() {
+    const tech = new URLSearchParams(location.search).get('tech')
+    return technologies.includes(tech) ? tech : ''
+  }
+  let projectTech = readTech()
   const docs = t('Documentação', 'Documentation')
   const find = t('Buscar', 'Search')
   const shortcut = `<button data-search aria-label="${find}">${icon('search', 18)}<span>${find}</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>`
@@ -86,7 +92,7 @@ export function api(ui) {
       return
     }
     if (ui.embedded) history.replaceState(history.state, '', hash)
-    showResource()
+    showResource(true)
   }
   document.addEventListener('click', (e) => {
     const link = e.target.closest('a[href^="#"]')
@@ -101,9 +107,10 @@ export function api(ui) {
     )
       return
     e.preventDefault()
+    if (ui.modal.open) ui.modal.close()
     navigate(link.hash.slice(1))
   })
-  function showResource() {
+  function showResource(moveFocus = false) {
     const entry = entries.find((item) => item.id === location.hash.slice(1)) || entries[0]
     const { id, label, heading, description, value } = entry
     const project = projects.find((p) => p.id === id)
@@ -111,12 +118,13 @@ export function api(ui) {
     const action = t('Executar', 'Run')
     const runLabel = t('Executar consulta', 'Run query')
     const renderFilters = id === 'projetos'
+    if (renderFilters && syncTech) projectTech = readTech()
     root.querySelector('.api-bar b').textContent = label
     root
       .querySelectorAll('nav a')
       .forEach((a) => a.setAttribute('aria-current', a.hash === '#' + id ? 'page' : 'false'))
     main.innerHTML = `
-      <section class="api-hero"><div><h1>${escapeText(heading)}</h1><p>${escapeText(description)}</p></div>${apiArt()}</section>
+      <section class="api-hero"><div><h1 tabindex="-1">${escapeText(heading)}</h1><p>${escapeText(description)}</p></div>${apiArt()}</section>
       <form class="endpoint"><span>GET</span>
         <label><b>${route(entry)}</b>${icon('expand', 15)}<select aria-label="${t('Recurso', 'Resource')}">${entries.map((e) => `<option value="${e.id}" ${e === entry ? 'selected' : ''}>${route(e)}</option>`).join('')}</select></label>
         <button id="run" title="${runLabel}">${icon('play', 15)}${action}</button>
@@ -130,8 +138,7 @@ export function api(ui) {
       </section>
       <p class="offline" aria-live="polite"></p>
       <div class="related"></div>`
-    const initialTech = new URLSearchParams(location.search).get('tech')
-    let tech = renderFilters && technologies.includes(initialTech) ? initialTech : ''
+    const filters = main.querySelectorAll('[data-tech]')
     let json
     const view = main.querySelector('.read-view')
     const note = main.querySelector('.offline')
@@ -141,6 +148,7 @@ export function api(ui) {
     const status = main.querySelector('.status')
     function pending(enabled) {
       copy.disabled = save.disabled = enabled
+      for (const filter of filters) filter.disabled = enabled
       status.textContent = enabled ? t('Pendente', 'Pending') : '200 OK'
       status.classList.toggle('pending', enabled)
     }
@@ -160,6 +168,7 @@ export function api(ui) {
       .forEach((b) => (b.onclick = () => mode(b.dataset.mode === 'read')))
     function update() {
       pending(false)
+      const tech = renderFilters ? projectTech : ''
       const list = renderFilters ? projects.filter((p) => !tech || p.tech.includes(tech)) : []
       json = renderFilters && tech ? projectList(list) : value
       pre.innerHTML = jsonLines(json)
@@ -193,9 +202,7 @@ export function api(ui) {
       main.querySelector('.related').innerHTML = extra
       endpoint.querySelector('b').textContent =
         route(entry) + (tech ? '?tech=' + encodeURIComponent(tech) : '')
-      main
-        .querySelectorAll('[data-tech]')
-        .forEach((b) => b.setAttribute('aria-pressed', b.dataset.tech === tech))
+      filters.forEach((b) => b.setAttribute('aria-pressed', b.dataset.tech === tech))
       note.textContent =
         t('Consulta local', 'Local query') +
         ' / ' +
@@ -216,14 +223,18 @@ export function api(ui) {
         )
       else update()
     }
-    main.querySelectorAll('[data-tech]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          tech = b.dataset.tech
-          select.value = id
-          update()
-        })
-    )
+    for (const filter of filters) {
+      filter.onclick = () => {
+        projectTech = filter.dataset.tech
+        if (syncTech) {
+          const url = new URL(location.href)
+          if (projectTech) url.searchParams.set('tech', projectTech)
+          else url.searchParams.delete('tech')
+          history.replaceState(history.state, '', url)
+        }
+        update()
+      }
+    }
     endpoint.onsubmit = (e) => {
       e.preventDefault()
       if (select.value !== id) {
@@ -267,8 +278,9 @@ export function api(ui) {
     }
     update()
     window.scrollTo({ top: 0, behavior: 'instant' })
+    if (moveFocus) main.querySelector('h1').focus({ preventScroll: true })
   }
-  window.addEventListener('hashchange', showResource)
+  window.addEventListener('hashchange', () => showResource(true))
   setupSearch(ui, navigate)
   showResource()
 }
