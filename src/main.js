@@ -1,6 +1,6 @@
 import { createContext } from './context.js'
 import { createUI } from './components/ui.js'
-import { renderPortfolio } from './components/portfolio.js'
+import { mountPortfolio, renderPortfolio } from './components/portfolio.js'
 import { connectApp, desktop } from './computer/desktop.js'
 import { desktopArt } from './computer/wallpaper.js'
 import './styles/base.css'
@@ -10,51 +10,63 @@ import './styles/terminal.css'
 import './styles/desktop.css'
 
 function home(ui) {
-  const { root, t, labels, icon } = ui
-  const name = t('Estúdio Linha', 'Line desktop')
-
+  const { root, icon } = ui
   let night = ui.initialNight
-  const open = t('Abrir computador', 'Open computer')
-  const rotation = t(
-    'Arraste ou use as setas para girar. Home restaura o ângulo.',
-    'Drag or use the arrow keys to rotate. Home resets the angle.'
-  )
-  let wake, scene, updateScreen
-  // Generate each theme only on first use, including its frosted shortcut backgrounds.
+  let workspace, scene, updateScreen
   const artwork = new Map()
   function getArt() {
     if (!artwork.has(night)) artwork.set(night, desktopArt(ui, night))
-    return artwork.get(night)
+    return artwork.get(night).localize(ui)
   }
   function openDesktop(rect, action, hash) {
-    wake ??= desktop(ui, getArt)
-    wake(rect, action, hash)
+    workspace ??= desktop(ui, getArt)
+    workspace.wake(rect, action, hash)
   }
   const openRoute = (hash) => openDesktop(null, 'api', hash)
-  renderPortfolio(
-    ui,
-    `<figure class="machine" data-device="linha">
-   <canvas tabindex="0" role="button" aria-haspopup="dialog" aria-label="${name}. ${open}. ${labels.api}, Terminal. ${rotation}"></canvas>
-   <figcaption>
-     <button data-wake aria-haspopup="dialog">${icon('pc', 18)}${open}</button>
-     <button data-mechanism disabled aria-pressed="false" aria-label="${t('Inclinar', 'Tilt')}">${icon('tilt', 20)}</button>
-     <button data-light></button>
-   </figcaption>
- </figure>`,
-    openRoute
-  )
+  mountPortfolio(ui)
   const figure = root.querySelector('.machine')
   const canvas = figure.querySelector('canvas')
   const btn = (q) => figure.querySelector(q)
   const theme = btn('[data-light]')
+  const mechanism = btn('[data-mechanism]')
+
   function applyTheme() {
+    const { t } = ui
     document.body.classList.toggle('night-mode', night)
     theme.title = night ? t('Modo claro', 'Light mode') : t('Modo escuro', 'Dark mode')
     theme.setAttribute('aria-label', theme.title)
     theme.innerHTML = icon(night ? 'sun' : 'moon', 18)
     updateScreen?.(getArt().screen)
   }
-  applyTheme()
+
+  function translate(next) {
+    if (next.language !== ui.language) {
+      workspace?.destroy()
+      workspace = undefined
+    }
+    ui = next
+    renderPortfolio(ui, openRoute)
+    const { t, labels } = ui
+    const name = t('Estúdio Linha', 'Line desktop')
+    const open = t('Abrir computador', 'Open computer')
+    const rotation = t(
+      'Arraste ou use as setas para girar. Home restaura o ângulo.',
+      'Drag or use the arrow keys to rotate. Home resets the angle.'
+    )
+    canvas.dataset.openLabel = open
+    if (canvas.title) canvas.title = open
+    canvas.setAttribute(
+      'aria-label',
+      figure.classList.contains('no-gl')
+        ? open
+        : `${name}. ${open}. ${labels.api}, Terminal. ${rotation}`
+    )
+    btn('[data-wake]').innerHTML = icon('pc', 18) + open
+    mechanism.setAttribute('aria-label', t('Inclinar', 'Tilt'))
+    applyTheme()
+  }
+  translate(ui)
+
   theme.onclick = () => {
     night = !night
     applyTheme()
@@ -62,7 +74,6 @@ function home(ui) {
       localStorage.setItem('camadas.theme', night ? 'dark' : 'light')
     } catch {}
   }
-  const mechanism = btn('[data-mechanism]')
   function setTilt(tilted) {
     mechanism.setAttribute('aria-pressed', String(tilted))
     scene?.setState(tilted)
@@ -91,7 +102,7 @@ function home(ui) {
   async function loadScene() {
     try {
       const { makeScene } = await import('./computer/scene.js')
-      scene = makeScene(canvas, getArt(), activate, ui)
+      scene = makeScene(canvas, getArt(), activate, ui.reduced)
     } catch (error) {
       console.warn('3D unavailable', error)
     }
@@ -102,7 +113,7 @@ function home(ui) {
     }
     mechanism.hidden = true
     figure.classList.add('no-gl')
-    canvas.setAttribute('aria-label', open)
+    canvas.setAttribute('aria-label', canvas.dataset.openLabel)
     updateScreen = drawFallback
     drawFallback(getArt().screen)
   }
@@ -117,43 +128,53 @@ function home(ui) {
       canvas.style.backgroundSize = 'cover'
     }
   }
+  return translate
 }
 
-async function start() {
-  const ui = createUI(createContext(window))
-  const {
-    root,
-    labels,
-    language,
-    profile,
-    modal,
-    changeLanguage,
-    showDialog,
-    openProject,
-    copyAddress,
-    socials,
-    courses,
-    view,
-  } = ui
-  const isApi = view === 'api'
-  const isTerminal = view === 'terminal'
+function updateMetadata({ language, profile, view, labels }) {
   document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
-  document.body.className = isApi ? 'api' : isTerminal ? 'terminal' : 'camadas'
   document.title =
-    profile.name + ' · ' + (isApi ? labels.api : isTerminal ? labels.terminal : profile.role)
+    profile.name +
+    ' · ' +
+    (view === 'api' ? labels.api : view === 'terminal' ? labels.terminal : profile.role)
   document.querySelector('meta[name=description]').content = profile.intro
   document.querySelector('[property="og:title"]').content = document.title
   document.querySelector('[property="og:description"]').content = profile.intro
+  document.querySelector('[property="og:locale"]').content = language === 'en' ? 'en_US' : 'pt_BR'
+}
+
+async function start() {
+  let ui = createUI(createContext(window))
+  const { root, modal, view } = ui
+  const isApi = view === 'api'
+  const isTerminal = view === 'terminal'
+  document.body.className = isApi ? 'api' : isTerminal ? 'terminal' : 'camadas'
+  updateMetadata(ui)
+  let translate
   if (isApi) (await import('./eggs/api.js')).api(ui)
   else if (isTerminal) (await import('./eggs/terminal.js')).terminal(ui)
-  else home(ui)
+  else {
+    translate = home(ui)
+    window.addEventListener('popstate', () => switchLanguage(ui.fromHistory()))
+  }
   connectApp(ui)
+
+  function switchLanguage(context) {
+    if (!context) return
+    const focused = document.activeElement?.matches('[data-lang]')
+    if (modal.open) modal.close()
+    ui = createUI(context)
+    updateMetadata(ui)
+    translate(ui)
+    if (focused) root.querySelector('[data-lang]').focus({ preventScroll: true })
+  }
 
   document.addEventListener('click', (event) => {
     const el = event.target.closest('button,a')
     if (!el) return
     const data = el.dataset
-    if ('lang' in data) changeLanguage()
+    if ('lang' in data) return switchLanguage(ui.changeLanguage())
+    const { labels, showDialog, socials, copyAddress, courses, openProject } = ui
     if ('project' in data) openProject(Number(data.project))
     if ('menu' in data)
       showDialog(
@@ -165,6 +186,7 @@ async function start() {
       showDialog(`<h2 id="dialog-title">${labels.certificados}</h2>${courses()}`, 'credentials')
     if ('close' in data || el.matches('dialog a')) modal.close()
   })
+
   modal.addEventListener('click', (event) => {
     if (event.target !== modal) return
     const { left, right, top, bottom } = modal.getBoundingClientRect()

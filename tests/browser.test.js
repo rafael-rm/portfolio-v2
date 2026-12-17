@@ -262,10 +262,50 @@ test('A recuperação do WebGL redesenha a cena ociosa sem clique', async (t) =>
   assert.ok(restored.length > beforeImage.length * 0.75, 'O monitor permaneceu em branco')
 })
 
-test('A versão publicada preserva o filtro e tem metadados estáticos em inglês', async (t) => {
+test('A troca PT/EN mantém o mesmo monitor 3D, a inclinação e o tema', async (t) => {
+  const p = await openPage(t)
+  await p.goto(portable + '?lang=pt#portfolio')
+  await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+  const canvas = p.locator('.machine canvas')
+  if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
+
+  const original = await canvas.elementHandle()
+  const gl = await canvas.evaluateHandle((el) => el.getContext('webgl2'))
+  const tilt = p.locator('[data-mechanism]')
+  const language = p.locator('.topbar [data-lang]')
+  await tilt.click()
+  await canvas.press('ArrowRight')
+  await p.locator('[data-light]').click()
+  await p.locator('[data-wake]').click()
+  await p.locator('[data-control=exit]').click()
+
+  for (const [lang, open, shortcut] of [
+    ['en', 'Open computer', 'Personal API'],
+    ['pt-BR', 'Abrir computador', 'API pessoal'],
+  ]) {
+    await language.press('Enter')
+    assert.equal(await p.locator('html').getAttribute('lang'), lang)
+    assert(await language.evaluate((el) => el === document.activeElement))
+    assert(await canvas.evaluate((el, ref) => el === ref, original))
+    assert(
+      await canvas.evaluate(
+        (el, ctx) => el.getContext('webgl2') === ctx && !ctx.isContextLost(),
+        gl
+      )
+    )
+    assert.equal(await tilt.getAttribute('aria-pressed'), 'true')
+    assert(await p.locator('body.night-mode').count())
+    assert.equal(await p.locator('[data-wake]').innerText(), open)
+    await p.locator('[data-wake]').click()
+    assert.equal(await p.locator('.shortcuts [data-open=api] span').innerText(), shortcut)
+    await p.locator('[data-control=exit]').click()
+  }
+})
+
+test('A versão publicada troca de idioma sem navegar e preserva o filtro e os metadados', async (t) => {
   const p = await openPage(t, 390)
   await noWebGL(p)
-  await serveSite(p)
+  const requests = await serveSite(p)
   const site = web + 'portfolio/'
   const response = await p.goto(site)
   assert.match(await response.text(), /lang="pt-BR"/)
@@ -275,15 +315,16 @@ test('A versão publicada preserva o filtro e tem metadados estáticos em inglê
     await filter.click()
     assert.equal(new URL(p.url()).searchParams.get('kind'), kind)
   }
-  const [en] = await Promise.all([
-    p.waitForResponse((res) => res.request().isNavigationRequest()),
-    p.locator('.topbar [data-lang]').click(),
-  ])
+  await p.locator('.machine.no-gl').waitFor()
+  const original = await p.locator('.machine canvas').elementHandle()
+  const language = p.locator('.topbar [data-lang]')
+  await language.tap()
   await p.waitForURL(site + 'en/**')
-  const html = await en.text()
-  assert.match(html, /<html lang="en"/)
-  assert.match(html, /property="og:locale" content="en_US"/)
-  await p.locator('.machine').waitFor()
+  assert.equal(await p.locator('html').getAttribute('lang'), 'en')
+  assert.equal(await p.locator('[property="og:locale"]').getAttribute('content'), 'en_US')
+  assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
+  assert.equal(await p.locator('#contato h2').innerText(), 'Get in touch')
+  assert.equal(await p.locator('.machine canvas').getAttribute('aria-label'), 'Open computer')
   if (data.projects.length) {
     const kind = new URL(p.url()).searchParams.get('kind')
     assert.equal(await filter.getAttribute('aria-pressed'), 'true')
@@ -292,10 +333,27 @@ test('A versão publicada preserva o filtro e tem metadados estáticos em inglê
       data.projects.filter((proj) => proj.kind === kind).length
     )
   }
-  await p.locator('.topbar [data-lang]').click()
+  await p.goBack()
+  assert.equal(await p.locator('#projetos h2').innerText(), 'Projetos')
+  await p.goForward()
+  assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
+  await language.tap()
   await p.waitForURL(
     (url) => url.pathname === '/portfolio/' && url.searchParams.get('lang') === 'pt'
   )
+  assert(await p.locator('.machine canvas').evaluate((el, ref) => el === ref, original))
+  assert.deepEqual(
+    requests.filter((name) => name.endsWith('.html')),
+    ['index.html']
+  )
+
+  // Direct entry must still serve the English HTML without relying on client-side translation.
+  const en = await p.goto(site + 'en/')
+  const html = await en.text()
+  assert.match(html, /<html lang="en"/)
+  assert.match(html, /property="og:locale" content="en_US"/)
+  await language.tap()
+  assert.equal(new URL(p.url()).pathname, '/portfolio/')
 })
 
 test('API e Terminal publicados dispensam o Three.js e a API direta mantém Voltar', async (t) => {

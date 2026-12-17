@@ -316,7 +316,7 @@ function shortcutHover(background, x, y, w, h) {
   return c
 }
 
-export function desktopArt({ profile, labels }, night) {
+export function desktopArt({ profile }, night) {
   const wall = wallpaper(night)
   const icons = ['api', 'terminal'].map((name) => {
     const c = surface(240, 240)
@@ -324,7 +324,7 @@ export function desktopArt({ profile, labels }, night) {
     drawIcon(c, name)
     return { name, canvas: c.canvas }
   })
-  function paint() {
+  function paint(labels) {
     const W = 1440,
       H = 850
     const c = surface(W, H)
@@ -366,5 +366,15 @@ export function desktopArt({ profile, labels }, night) {
     })
     return { canvas: c.canvas, targets }
   }
-  return { wall, icons, screen: paint(), initials: profile.initials }
+  // Only the shortcut captions and their hover textures depend on the locale.
+  let language, screen
+  return {
+    localize(ui) {
+      if (language !== ui.language) {
+        screen = paint(ui.labels)
+        language = ui.language
+      }
+      return { wall, icons, screen, initials: profile.initials }
+    },
+  }
 }

@@ -49,7 +49,7 @@ function lighting(scene) {
   scene.environmentIntensity = 0.66
 }
 const ease = (x) => x * x * (3 - 2 * x)
-export function makeScene(canvas, art, activate, { reduced, t }) {
+export function makeScene(canvas, art, activate, reduced) {
   const context = canvas.getContext('webgl2', {
     alpha: true,
     antialias: true,
@@ -185,7 +185,7 @@ export function makeScene(canvas, art, activate, { reduced, t }) {
     if (action === hover) return
     hover = action
     const region = glass.userData.targets.find((a) => a.name === action)
-    canvas.title = action === 'desk' ? t('Abrir computador', 'Open computer') : ''
+    canvas.title = action === 'desk' ? canvas.dataset.openLabel : ''
     canvas.style.cursor = action ? 'pointer' : 'grab'
     halo.visible = Boolean(region)
     if (region) {

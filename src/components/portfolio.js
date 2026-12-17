@@ -1,6 +1,32 @@
 import { mountHorizon } from './horizon.js'
 
-export function renderPortfolio(ui, device, openRoute) {
+// Keep both canvases connected while the translated sections change.
+export function mountPortfolio({ root, icon }) {
+  root.innerHTML = `
+    <header class="wrap topbar"></header>
+    <main id="inicio">
+      <section class="wrap layer-hero">
+        <div></div>
+        <figure class="machine" data-device="linha">
+          <canvas tabindex="0" role="button" aria-haspopup="dialog"></canvas>
+          <figcaption>
+            <button data-wake aria-haspopup="dialog"></button>
+            <button data-mechanism disabled aria-pressed="false">${icon('tilt', 20)}</button>
+            <button data-light></button>
+          </figcaption>
+        </figure>
+      </section>
+      <section id="projetos"></section>
+      <div class="wrap career-block percurso"></div>
+    </main>
+    <footer id="contato" class="lake">
+      <canvas class="shore" aria-hidden="true"></canvas>
+      <div class="wrap lake-layout"></div>
+    </footer>`
+  mountHorizon(root.querySelector('.shore'))
+}
+
+export function renderPortfolio(ui, openRoute) {
   const {
     root,
     t,
@@ -63,30 +89,27 @@ export function renderPortfolio(ui, device, openRoute) {
   const companyTitle = (j) =>
     `<span class="company-name">${escapeText(j.company)}${j.end ? '' : `<small>${t('Atual', 'Current')}</small>`}</span>`
   function ending() {
+    const expanded = [...root.querySelectorAll('.career-path details')].map((item) => item.open)
     const title = sectionHeading('perfil', t('Sobre mim', 'About me'))
     const career = sectionHeading('experiencia', labels.experiencia)
-    return `<div class="wrap career-block percurso"><div class="career-grid">
+    return `<div class="career-grid">
  <section>${title}${biography}${toolbox()}${certificateLink()}</section>
  <section>${career}
  <div class="career-path">${jobs
    .map(
-     (j, i) => `<details ${i === 0 ? 'open' : ''}>
+     (j, i) => `<details ${(expanded[i] ?? i === 0) ? 'open' : ''}>
  <summary><span>${companyTitle(j)}<span class="job-title">${escapeText(j.job)}</span></span><span class="period">${j.when}</span>${icon('expand', 17)}</summary>
  <div>${work(j)}</div></details>`
    )
-   .join('')}</div></section></div></div>`
+   .join('')}</div></section></div>`
   }
 
   function footer() {
     const up = t('Voltar ao início', 'Back to top')
-    return `<footer id="contato" class="lake" aria-label="${labels.contato}">
-  <canvas class="shore" aria-hidden="true"></canvas>
-  <div class="wrap lake-layout">
+    return `
     <div class="lake-mail"><h2>${t('Fale comigo', 'Get in touch')}</h2>${mailTools()}</div>
     ${socials()}
-    <a class="to-top" href="#portfolio" aria-label="${up}" title="${up}">${icon('up', 19)}</a>
-  </div>
- </footer>`
+    <a class="to-top" href="#portfolio" aria-label="${up}" title="${up}">${icon('up', 19)}</a>`
   }
 
   const {
@@ -102,24 +125,17 @@ export function renderPortfolio(ui, device, openRoute) {
         <span class="pict">${icon(p.icon, 25)}</span>
         <span class="repo-info"><b>${escapeText(p.name)}</b>${escapeText(p.summary)}</span>${icon('upRight', 19)}
       </button>`
-  root.innerHTML = `
-    <header class="wrap topbar">
+  root.querySelector('.topbar').innerHTML = `
       <a class="monogram" href="#portfolio" aria-label="${escapeText(name)}">
         ${initials === 'RR' ? `<svg width="60" height="41" viewBox="0 0 64 42" aria-hidden="true" fill="currentColor"><path d="M1 38 10 4h16c18 0 16 18 4 22l6 12H24l-7-16 6-1c6-1 8-8 2-8h-7l-6 25z"/><path d="M37 4h14c17 0 15 18 4 22l6 12H49l-8-17h6c6 0 8-8 2-8h-6q-1-6-6-9"/></svg>` : escapeText(initials)}
       </a>
-      ${nav(['projetos', 'perfil', 'experiencia', 'contato'])}
-    </header>
-    <main id="inicio">
-      <section class="wrap layer-hero">
-        <div>
+      ${nav(['projetos', 'perfil', 'experiencia', 'contato'])}`
+  root.querySelector('.layer-hero > div').innerHTML = `
           <p class="profession"><span aria-hidden="true">${icon('layers', 22)}</span>${escapeText(role)}</p>
           ${heading()}
           <p class="lead">${escapeText(intro)}</p>
-          <div class="choices"><a class="action" href="#projetos">${t('Ver projetos', 'View projects')}${icon('down', 18)}</a>${link(github, 'GitHub')}</div>
-        </div>
-        ${device}
-      </section>
-      <section id="projetos"><div class="wrap layer-work">
+          <div class="choices"><a class="action" href="#projetos">${t('Ver projetos', 'View projects')}${icon('down', 18)}</a>${link(github, 'GitHub')}</div>`
+  root.querySelector('#projetos').innerHTML = `<div class="wrap layer-work">
         <div class="section-head"><h2>${labels.projetos}</h2>${apiRoute('projetos')}</div>
           <div class="layer-filters">${[
             ['all', t('Todos', 'All')],
@@ -133,11 +149,11 @@ export function renderPortfolio(ui, device, openRoute) {
             )
             .join('')}</div>
         <div class="layer-list">${projects.map(row).join('') || t('Nenhum projeto cadastrado.', 'No projects yet.')}</div>
-      </div></section>
-      ${ending()}
-    </main>${footer()}`
+      </div>`
+  root.querySelector('.career-block').innerHTML = ending()
+  root.querySelector('#contato').setAttribute('aria-label', labels.contato)
+  root.querySelector('.lake-layout').innerHTML = footer()
 
-  mountHorizon(root.querySelector('.shore'))
   for (const link of root.querySelectorAll('.route-link')) {
     link.setAttribute('aria-haspopup', 'dialog')
     link.title = t('Abrir no computador', 'Open on desktop')

@@ -152,12 +152,13 @@ export function desktop(ui, getArt) {
     maximize(false)
     minimize()
   })
-  window.addEventListener('message', (e) => {
+  function onMessage(e) {
     if (!shell.open || !active || e.source !== openFrames.get(active).contentWindow) return
     if (e.data === 'minimize') minimize()
     else if (apps.includes(e.data)) open(e.data)
-  })
-  return function wake(rect, name, hash) {
+  }
+  window.addEventListener('message', onMessage)
+  function wake(rect, name, hash) {
     if (shell.open) return
     const { wall } = getArt()
     if (wall.parentNode !== shell) {
@@ -197,6 +198,14 @@ export function desktop(ui, getArt) {
       { duration: 335, easing: 'cubic-bezier(.18,.78,.26,1)' }
     )
   }
+  function destroy() {
+    clearInterval(timer)
+    window.visualViewport?.removeEventListener('resize', fit)
+    window.removeEventListener('message', onMessage)
+    el('canvas')?.remove()
+    shell.remove()
+  }
+  return { wake, destroy }
 }
 
 export function connectApp({ embedded, modal }) {
