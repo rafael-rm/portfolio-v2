@@ -250,6 +250,40 @@ export function wallpaper() {
   c.putImageData(pixels, 0, 0)
   return c.canvas
 }
+function shortcut(c, icon, caption, x, y) {
+  const size = 110
+  c.save()
+  c.translate(x, y)
+  c.shadowBlur = 23
+  c.shadowOffsetY = 5
+  c.shadowColor = '#07164899'
+  c.drawImage(icon, -size / 2, -size / 2 - 22, size, size)
+  c.textAlign = 'center'
+  c.fillStyle = '#fff'
+  c.font = 'bold 36px Arial'
+  c.shadowColor = '#061442'
+  c.shadowBlur = 8
+  c.fillText(caption, 0, size / 2 + 18)
+  c.restore()
+}
+
+function shortcutHover(background, x, y, w, h) {
+  const c = surface(w, h)
+  c.beginPath()
+  c.roundRect(4, 11, w - 8, h - 22, 28)
+  c.save()
+  c.clip()
+  c.filter = 'blur(10px)'
+  c.drawImage(background, w / 2 - x, h / 2 - y)
+  c.restore()
+  c.fillStyle = gradient(c, 0, h, ['#ffffff32', '#14265c42'])
+  c.fill()
+  c.strokeStyle = '#ffffff70'
+  c.lineWidth = 2
+  c.stroke()
+  return c
+}
+
 export function desktopArt({ profile, labels }) {
   const wall = wallpaper()
   const icons = ['api', 'terminal'].map((name) => {
@@ -280,31 +314,23 @@ export function desktopArt({ profile, labels }) {
       c.stroke()
       rect(c, W - 63, 36, 16, 3, 1, 'white')
     }
-    const size = 128,
-      targets = []
-    icons.forEach(({ canvas, name }, i) => {
+    const targetWidth = 272,
+      targetHeight = 228
+    const targets = icons.map(({ canvas, name }, i) => {
       const x = 169,
-        y = 193 + i * 229
-      c.save()
-      c.shadowBlur = 29
-      c.shadowOffsetY = 6
-      c.shadowColor = '#07164899'
-      c.drawImage(canvas, x - size / 2, y - size / 2, size, size)
-      c.textAlign = 'center'
-      c.fillStyle = '#fff'
-      c.font = 'bold 42px Arial'
-      c.shadowColor = '#061442'
-      c.shadowBlur = 9
-      const caption = labels[name]
-      c.fillText(caption, x, y + size / 2 + 48)
-      c.restore()
-      targets.push({
+        y = 215 + i * 229
+      // Cache only the small frosted region. The icon and its label stay crisp above it.
+      const hover = shortcutHover(c.canvas, x, y, targetWidth, targetHeight)
+      shortcut(hover, canvas, labels[name], targetWidth / 2, targetHeight / 2)
+      shortcut(c, canvas, labels[name], x, y)
+      return {
         name,
         x: x / W,
-        y: (y + 22) / H,
-        w: 242 / W,
-        h: (size + 104) / H,
-      })
+        y: y / H,
+        w: targetWidth / W,
+        h: targetHeight / H,
+        hover: hover.canvas,
+      }
     })
     return { canvas: c.canvas, targets }
   }

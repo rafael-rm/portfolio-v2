@@ -26,6 +26,7 @@ Os testes de navegador usam Playwright Core com o Edge, Chrome ou Chromium insta
 
 - [portfolio.json](portfolio.json) guarda o conteúdo profissional. Use os campos `pt` e `en` para tradução, `AAAA-MM` para datas e `issuedAt` nos certificados. Use `end: null` em no máximo um cargo.
 - Com vínculo ativo, `profile.intro` aceita os marcadores `{role}`, `{stack}` e `{company}`. Sem vínculo, `profile.introWithoutCompany` usa a última função e as tecnologias mais recentes. O campo `company` da API passa a ser `null`. Os textos que podem aparecer sem vínculo aceitam `{role}` e `{stack}`.
+- `profile.about` contém a parte fixa de “Sobre mim”. O campo opcional `about` de um cargo completa o texto enquanto `end` for `null` e aceita os mesmos marcadores de `profile.intro`.
 - [src/model.js](src/model.js) monta o perfil e os recursos da API. [src/context.js](src/context.js) resolve o idioma, a tela e as preferências. [src/main.js](src/main.js) inicia a página e conecta os controles.
 - [src/components/](src/components/) contém a página e os componentes compartilhados. [src/styles/](src/styles/) reúne os estilos e [src/assets/](src/assets/) guarda o ícone e as fontes com suas licenças.
 - [src/computer/](src/computer/) contém a cena, o monitor, o papel de parede e a área de trabalho. Na versão publicada, o navegador carrega o Three.js apenas na página do computador.

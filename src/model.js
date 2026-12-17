@@ -9,27 +9,26 @@ export function createProfile(data, language) {
     const text = month.format(new Date(value + '-01T00:00:00Z')).replace('.', '')
     return text[0].toUpperCase() + text.slice(1) + ' ' + value.slice(0, 4)
   }
-  const jobs = experience
-    .flatMap(({ company, positions }) =>
-      positions.map((position) => ({
-        start: position.start,
-        end: position.end,
-        tech: position.tech,
-        company,
-        job: position.role[language],
-        description: position.description[language],
-        when: date(position.start) + ' – ' + date(position.end),
-      }))
-    )
+  const positions = experience
+    .flatMap(({ company, positions }) => positions.map((position) => ({ ...position, company })))
     .sort((a, b) => b.start.localeCompare(a.start))
-  const current = jobs.find((job) => !job.end)
-  const latest = current ?? jobs[0]
+  const current = positions.find((position) => !position.end)
+  const latest = current ?? positions[0]
+  const jobs = positions.map(({ start, end, tech, company, role, description }) => ({
+    start,
+    end,
+    tech,
+    company,
+    job: role[language],
+    description: description[language],
+    when: date(start) + ' – ' + date(end),
+  }))
   const company = current?.company ?? null
   const [first, ...rest] = profile.name.trim().split(/\s+/)
   const username = new URL(contact.github).pathname.split('/').filter(Boolean)[0]
   const values = {
     company,
-    role: latest.job,
+    role: latest.role[language],
     stack: new Intl.ListFormat(locale).format(latest.tech.slice(0, 2)),
   }
   const translate = (field) =>
@@ -56,10 +55,10 @@ export function createProfile(data, language) {
     initials: (first[0] + (rest.at(-1)?.[0] ?? '')).toUpperCase(),
     username,
     brand: username.replaceAll('-', '') + '.dev',
-    role: latest.job,
+    role: values.role,
     company,
     intro: translate(current ? profile.intro : profile.introWithoutCompany),
-    about: translate(profile.about),
+    about: [profile.about, current?.about].filter(Boolean).map(translate).join(' '),
     focus: translate(profile.focus),
     stack: latest.tech,
     contact,

@@ -132,6 +132,34 @@ test('O modo 2D mantém a área de trabalho e o Terminal acessíveis no celular'
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 })
 
+test('O histórico cheio não comprime o campo de comando nem corta os atalhos', async (t) => {
+  const p = await openPage(t, 1366)
+  await noWebGL(p)
+  await p.goto(portable + '?lang=pt')
+  await p.locator('[data-wake]').click()
+  await p.locator('.shortcuts [data-open=terminal]').click()
+  const terminal = p.frameLocator('iframe[src*="view=terminal"]')
+  const input = terminal.locator('#command')
+  const nav = terminal.locator('.console nav')
+  await input.evaluate(() => document.fonts.ready.then(() => true))
+  const initialHeight = (await nav.boundingBox()).height
+  for (const command of ['projects', 'stack', 'experience', 'help', 'experience']) {
+    await input.fill(command)
+    await input.press('Enter')
+  }
+  assert(await terminal.locator('.output').evaluate((el) => el.scrollHeight > el.clientHeight))
+  assert.equal((await nav.boundingBox()).height, initialHeight)
+  for (const [width, height] of [[1366, 850], [360, 680], [360, 440]]) {
+    await p.setViewportSize({ width, height })
+    assert(await nav.evaluate((el) => el.scrollHeight === el.clientHeight))
+    const bar = await nav.boundingBox()
+    const field = await input.boundingBox()
+    assert(field.y + field.height <= bar.y && bar.y + bar.height <= height)
+  }
+  await nav.locator('[data-command="help"]').click()
+  assert.match(await terminal.locator('.echo').last().innerText(), /help$/)
+})
+
 test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e no celular', async (t) => {
   for (const width of [1366, 320]) {
     const page = await openPage(t, width)
@@ -171,6 +199,31 @@ test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e 
     await canvas.press('Home')
     assert.equal(await tilt.getAttribute('aria-pressed'), 'false')
     assert.equal(await page.locator('.workspace[open]').count(), 0)
+  }
+})
+
+test('A barra acompanha a altura da tela no celular e rola junto com o computador', async (t) => {
+  for (const fallback of [false, true]) {
+    const page = await openPage(t, 360)
+    if (fallback) await noWebGL(page)
+    await page.goto(portable + '?lang=en')
+    await page.locator('.machine.no-gl,.machine canvas[data-render="3d"]').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    for (const [width, height] of [
+      [360, 800],
+      [360, 720],
+      [440, 956],
+      [320, 568],
+      [568, 320],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const bar = await page.locator('.machine figcaption').boundingBox()
+      const projects = await page.locator('#projetos').boundingBox()
+      const bottom = bar.y + bar.height
+      assert(Math.abs(projects.y - bottom - 24) < 1)
+      if (height > width) assert(Math.abs(height - bottom - 24) < 1)
+      else assert(bottom > height)
+    }
   }
 })
 

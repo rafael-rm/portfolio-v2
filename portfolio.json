@@ -14,8 +14,8 @@
       "en": "I build APIs in {stack}. In my spare time, I create libraries and tools for other developers."
     },
     "about": {
-      "pt": "Comecei integrando sistemas hospitalares. Depois, trabalhei no agendamento de consultas e na integração com o Reserve with Google. Hoje, separo as regras de negócio das integrações para testar cada parte de forma independente.",
-      "en": "I started out connecting hospital systems. Later I worked on appointment scheduling and the Reserve with Google integration. Today, I keep business rules separate from integrations so I can test each part independently."
+      "pt": "Comecei minha trajetória na Nuria, onde trabalhei com sistemas de agendamento de consultas e integrações com o Reserve with Google.",
+      "en": "I started my career at Nuria, working on appointment scheduling systems and integrations with Reserve with Google."
     }
   },
   "contact": {
@@ -39,9 +39,13 @@
           },
           "start": "2026-04",
           "end": null,
+          "about": {
+            "pt": "Hoje, atuo como engenheiro de software full stack na {company}, com foco em back-end, desenvolvendo soluções para a gestão de frotas e operações de transporte na América Latina.",
+            "en": "I'm now a full-stack software engineer at {company}, where I focus on back-end development for fleet management and transportation systems across Latin America."
+          },
           "description": {
-            "pt": "Desenvolvo serviços de back-end em .NET para a gestão de frotas e operações de transporte na América Latina.",
-            "en": "I develop .NET back-end services for fleet management and transportation operations across Latin America."
+            "pt": "Desenvolvo interfaces e APIs para sistemas de gestão de frotas e transporte na América Latina. Trabalho principalmente no back-end, com C# e .NET.",
+            "en": "I build user interfaces and APIs for fleet management and transportation systems across Latin America. Most of my work is on the back end, using C# and .NET."
           },
           "tech": ["C#", ".NET", "RabbitMQ", "PostgreSQL", "Datadog"]
         }
@@ -109,19 +113,49 @@
       "icon": "layers"
     },
     {
-      "name": "Hyzen Languages",
-      "id": "hyzen-languages",
+      "name": "Discord Webhook Sender",
+      "id": "discord-webhook-sender",
       "kind": "library",
-      "tech": ["C#", ".NET 8", "NuGet"],
+      "tech": ["C#", ".NET", "NuGet", "Discord API"],
       "summary": {
-        "pt": "Tradução e detecção de idioma em aplicações .NET.",
-        "en": "Translation and language detection for .NET apps."
+        "pt": "Mensagens com mídia para canais do Discord.",
+        "en": "Rich media messages for Discord channels."
       },
       "description": {
-        "pt": "A biblioteca detecta o idioma e escolhe uma tradução alternativa quando falta um texto. Para reduzir o custo de processar traduções, implementei a leitura sem alocações de memória.",
-        "en": "This library detects the language and looks up a fallback when a translation is missing. I implemented zero-allocation parsing to keep the cost of reading translations low."
+        "pt": "Criei uma interface fluente em .NET para compor mensagens com textos, imagens e campos estruturados. A biblioteca monta o formato esperado pela API de webhooks do Discord.",
+        "en": "I built a fluent .NET interface for composing messages with text, images and structured fields. The library formats these messages for the Discord webhook API."
       },
-      "icon": "globe"
+      "icon": "mail"
+    },
+    {
+      "name": "Auto Clicker",
+      "id": "rm-auto-clicker",
+      "kind": "app",
+      "tech": ["C#", ".NET 11", "WinUI 3"],
+      "summary": {
+        "pt": "Automação de cliques para Windows.",
+        "en": "Click automation for Windows."
+      },
+      "description": {
+        "pt": "Criei o RM Auto Clicker para automatizar cliques no Windows. Você pode ajustar a velocidade de 1 a 100 cliques por segundo, configurar um atalho para iniciar e parar e definir um limite de tempo ou de cliques.",
+        "en": "I built RM Auto Clicker to automate clicks on Windows. You can set the speed from 1 to 100 clicks per second, choose a hotkey to start and stop, and limit each session by time or number of clicks."
+      },
+      "icon": "play"
+    },
+    {
+      "name": "Discord Bot",
+      "id": "hyzen-discord-bot",
+      "kind": "app",
+      "tech": ["Python", "Discord.py", "Firebase"],
+      "summary": {
+        "pt": "Bot com sincronização em tempo real para o Discord.",
+        "en": "A Discord bot with real-time synchronization."
+      },
+      "description": {
+        "pt": "Desenvolvi e publiquei um bot para comunidades no Discord. Usei Python e Firebase para manter o estado sincronizado em tempo real. O bot saiu de operação e o código ficou como registro do projeto.",
+        "en": "I built and deployed a bot for Discord communities. Python and Firebase kept its state synchronized in real time. The bot is now retired and its code documents the project."
+      },
+      "icon": "code"
     },
     {
       "name": "Hyzen SDK",
@@ -139,49 +173,19 @@
       "icon": "box"
     },
     {
-      "name": "Webhook Sender",
-      "id": "discord-webhook-sender",
+      "name": "Hyzen Languages",
+      "id": "hyzen-languages",
       "kind": "library",
-      "tech": ["C#", ".NET", "NuGet", "Discord API"],
+      "tech": ["C#", ".NET 8", "NuGet"],
       "summary": {
-        "pt": "Mensagens com mídia para canais do Discord.",
-        "en": "Rich media messages for Discord channels."
+        "pt": "Tradução e detecção de idioma em aplicações .NET.",
+        "en": "Translation and language detection for .NET apps."
       },
       "description": {
-        "pt": "Criei uma interface fluente em .NET para compor mensagens com textos, imagens e campos estruturados. A biblioteca monta o formato esperado pela API de webhooks do Discord.",
-        "en": "I built a fluent .NET interface for composing messages with text, images and structured fields. The library formats these messages for the Discord webhook API."
+        "pt": "A biblioteca detecta o idioma e escolhe uma tradução alternativa quando falta um texto. Para reduzir o custo de processar traduções, implementei a leitura sem alocações de memória.",
+        "en": "This library detects the language and looks up a fallback when a translation is missing. I implemented zero-allocation parsing to keep the cost of reading translations low."
       },
-      "icon": "mail"
-    },
-    {
-      "name": "Hyzen Bot",
-      "id": "hyzen-discord-bot",
-      "kind": "app",
-      "tech": ["Python", "Discord.py", "Firebase"],
-      "summary": {
-        "pt": "Bot com sincronização em tempo real para o Discord.",
-        "en": "A Discord bot with real-time synchronization."
-      },
-      "description": {
-        "pt": "Desenvolvi e publiquei um bot para comunidades no Discord. Usei Python e Firebase para manter o estado sincronizado em tempo real. O bot saiu de operação e o código ficou como registro do projeto.",
-        "en": "I built and deployed a bot for Discord communities. Python and Firebase kept its state synchronized in real time. The bot is now retired and its code documents the project."
-      },
-      "icon": "code"
-    },
-    {
-      "name": "Auto Clicker",
-      "id": "hyzen-auto-clicker",
-      "kind": "app",
-      "tech": ["C#", ".NET 8", "Windows Forms"],
-      "summary": {
-        "pt": "Automação de cliques para Windows.",
-        "en": "Click automation for Windows."
-      },
-      "description": {
-        "pt": "Uma aplicação desktop para automatizar cliques. Separei o processamento em segundo plano da interface em Windows Forms para manter a aplicação responsiva durante o uso.",
-        "en": "A desktop application for click automation. I kept background processing separate from the Windows Forms interface to keep the application responsive."
-      },
-      "icon": "play"
+      "icon": "globe"
     }
   ],
   "certificates": [

@@ -49,7 +49,7 @@ function lighting(scene) {
   scene.environmentIntensity = 0.66
 }
 const ease = (x) => x * x * (3 - 2 * x)
-export function makeScene(canvas, art, activate, { reduced, labels, t }) {
+export function makeScene(canvas, art, activate, { reduced, t }) {
   const context = canvas.getContext('webgl2', {
     alpha: true,
     antialias: true,
@@ -176,12 +176,7 @@ export function makeScene(canvas, art, activate, { reduced, labels, t }) {
   const ray = new T.Raycaster()
   const halo = new T.Mesh(
     new T.PlaneGeometry(1, 1),
-    new T.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.19,
-      depthWrite: false,
-    })
+    new T.MeshBasicMaterial({ transparent: true, depthWrite: false })
   )
   halo.visible = false
   glass.add(halo)
@@ -190,16 +185,13 @@ export function makeScene(canvas, art, activate, { reduced, labels, t }) {
     if (action === hover) return
     hover = action
     const region = glass.userData.targets.find((a) => a.name === action)
-    canvas.title = region
-      ? labels[action]
-      : action === 'desk'
-        ? t('Abrir computador', 'Open computer')
-        : ''
+    canvas.title = action === 'desk' ? t('Abrir computador', 'Open computer') : ''
     canvas.style.cursor = action ? 'pointer' : 'grab'
     halo.visible = Boolean(region)
     if (region) {
       const dimensions = glass.geometry.boundingBox.getSize(new T.Vector3())
       const { x: w, y: h } = dimensions
+      halo.material.map = region.map
       halo.position.set((region.x - 0.5) * w, (0.5 - region.y) * h, 0.006)
       halo.scale.set(region.w * w, region.h * h, 1)
     }

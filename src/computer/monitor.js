@@ -94,7 +94,10 @@ function screen(root, w, h, x, y, z, r, art) {
   const image = art.paint()
   const map = texture(image.canvas)
   const glass = mesh(root, geo, x, y, z, new T.MeshBasicMaterial({ map }))
-  glass.userData.targets = image.targets
+  glass.userData.targets = image.targets.map(({ hover, ...target }) => ({
+    ...target,
+    map: texture(hover),
+  }))
   // A faint reflected strip of softbox light moves with the view, independent of the wallpaper.
   glass.material.onBeforeCompile = (shader) => {
     shader.fragmentShader =

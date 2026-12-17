@@ -73,6 +73,7 @@ export function validate(data) {
       const path = `${prefix}.positions[${j}]`
       localized(position.role, path + '.role')
       localized(position.description, path + '.description')
+      if (position.about !== undefined) template(position.about, path + '.about', profileTokens)
       date(position.start, path + '.start')
       if (position.end === null) active++
       else {

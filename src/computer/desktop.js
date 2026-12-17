@@ -38,7 +38,7 @@ export function desktop(ui, art) {
     for (const section of [launch, tabs]) {
       const trigger = document.createElement('button')
       trigger.dataset.open = name
-      trigger.title = labels[name]
+      if (section === tabs) trigger.title = labels[name]
       trigger.setAttribute('aria-label', labels[name])
       const logo = document.createElement('img')
       logo.width = logo.height = 64

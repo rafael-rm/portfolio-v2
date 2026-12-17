@@ -27,6 +27,7 @@ test('Um novo cargo alimenta o perfil e a resposta da API sem depender da ordem 
       {
         role: { pt: 'Engenheira', en: 'Engineer' },
         description: { pt: 'Serviços', en: 'Services' },
+        about: { pt: 'Trabalho na {company}.', en: 'I work at {company}.' },
         tech: ['Go', 'SQL'],
         start: '2031-02',
         end: null,
@@ -41,6 +42,8 @@ test('Um novo cargo alimenta o perfil e a resposta da API sem depender da ordem 
   const en = createProfile(changed, 'en')
   assert.equal(pt.intro, 'Engenheira na Exemplo.')
   assert.equal(en.intro, 'Engineer at Exemplo.')
+  assert.equal(pt.about, changed.profile.about.pt + ' Trabalho na Exemplo.')
+  assert.equal(en.about, changed.profile.about.en + ' I work at Exemplo.')
   assert.equal(pt.initials, 'MA')
   assert.equal(pt.jobs[0].when, 'Fev 2031 – presente')
   assert.equal(en.jobs[0].when, 'Feb 2031 – present')
@@ -158,6 +161,7 @@ test('Sem vínculo ativo, a apresentação e a API não atribuem um empregador a
   for (const lang of ['pt', 'en']) {
     const profile = createProfile(changed, lang)
     assert.equal(profile.company, null)
+    assert.equal(profile.about, changed.profile.about[lang])
     assert.ok(profile.jobs.every((job) => job.end))
     assert.ok(!profile.intro.includes(profile.jobs[0].company))
     assert.ok(!profile.intro.includes('{'))
