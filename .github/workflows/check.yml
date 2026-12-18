@@ -1,0 +1,27 @@
+name: Verify site
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium for Playwright
+        run: |
+          npx playwright-core install --with-deps --no-shell chromium
+          node -p "'CHROMIUM_PATH=' + require('playwright-core').chromium.executablePath()" >> "$GITHUB_ENV"
+      - run: npm run test:all
+      - name: Verify the committed portable page
+        run: git diff --exit-code --stat -- index.html
