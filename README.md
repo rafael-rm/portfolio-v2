@@ -1,46 +1,46 @@
-<h1 align="center">Rafael Rodrigues · Portfólio</h1>
+<h1 align="center">Rafael Rodrigues · Portfolio</h1>
 
 <p align="center"><a href="https://rafaelrm.dev/"><strong>rafaelrm.dev</strong></a></p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
-    <img src="docs/screenshots/home-light.png" width="62.4%" alt="Página inicial com o computador 3D e os atalhos da API e do Terminal">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/home-dark.png">
+    <img src="docs/screenshots/en/home-light.png" width="62.4%" alt="Homepage with the 3D computer and shortcuts to the API and Terminal">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-    <img src="docs/screenshots/overview-light.png" width="35%" alt="Continuação da página com projetos, perfil, experiência e contato">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/overview-dark.png">
+    <img src="docs/screenshots/en/overview-light.png" width="35%" alt="Rest of the page showing projects, profile, work experience and contact links">
   </picture>
 </p>
 
-## Computador interativo
+## Interactive desktop
 
-No monitor 3D, abra a **API pessoal** e consulte `GET /v1/profile`. No **Terminal**, digite `projects hyzen-auth` para ver os detalhes do projeto ou `help` para listar os comandos.
-
-<p align="center">
-  <img src="docs/screenshots/api.png" width="49%" alt="Resposta da API pessoal em JSON">
-  <img src="docs/screenshots/terminal.png" width="49%" alt="Terminal com os detalhes do Hyzen Auth">
-</p>
-
-## No celular
+Open the **Personal API** on the 3D monitor and run `GET /v1/profile`. In the **Terminal**, type `projects hyzen-auth` to see project details or `help` to list commands.
 
 <p align="center">
-  <img src="docs/screenshots/mobile-home.png" width="31%" alt="Tela inicial no tema escuro">
-  <img src="docs/screenshots/mobile-projects.png" width="31%" alt="Projetos e filtros por categoria">
-  <img src="docs/screenshots/mobile-contact.png" width="31%" alt="Experiência e contato">
+  <img src="docs/screenshots/en/api.png" width="49%" alt="Personal API showing the profile as JSON">
+  <img src="docs/screenshots/en/terminal.png" width="49%" alt="Terminal showing details for Hyzen Auth">
 </p>
 
-## Executar localmente
+## Mobile
 
-Requer Node.js 22.12 ou superior e npm.
+<p align="center">
+  <img src="docs/screenshots/en/mobile-home.png" width="31%" alt="Homepage in dark mode">
+  <img src="docs/screenshots/en/mobile-projects.png" width="31%" alt="Projects with category filters">
+  <img src="docs/screenshots/en/mobile-contact.png" width="31%" alt="Work experience and contact information">
+</p>
+
+## Run locally
+
+Requires Node.js 22.12 or later and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Use `npm run build` para gerar o site ou `npm run test:all` para executar a suíte completa.
+Run `npm run build` to build the site or `npm run test:all` to run the full test suite.
 
 ---
 
-[Read in English](README.en.md)
+[Ler em português](README.pt-BR.md)
