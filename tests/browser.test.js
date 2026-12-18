@@ -218,6 +218,8 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
   await noWebGL(p)
   await serveSite(p)
   await p.goto(web + 'portfolio/')
+  const pageColor = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  const originalColor = await pageColor()
   await p.locator('[data-wake]').tap()
   await p.locator('.shortcuts [data-open=terminal]').tap()
   const shell = p.locator('.workspace')
@@ -226,11 +228,16 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
   await field.tap()
   await field.fill('projects')
   const original = await shell.boundingBox()
+  const shortcuts = terminal.locator('.console nav')
+  const barColor = await shortcuts.evaluate((el) => getComputedStyle(el).backgroundColor)
 
   // Some mobile keyboards shrink and then pan only the visual viewport.
   for (const [event, height, top] of [
     ['resize', 450, 0],
     ['scroll', 450, 125],
+    ['resize', 305, 0],
+    // The visible area can also grow before 100dvh catches up.
+    ['resize', 830, 0],
     ['resize', 800, 0],
   ]) {
     await p.evaluate(
@@ -244,14 +251,21 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
       { event, height, top }
     )
     const input = await field.boundingBox()
-    const bar = await terminal.locator('.console nav').boundingBox()
+    const bar = await shortcuts.boundingBox()
     assert(input.y >= top && input.y + input.height <= top + height, 'Campo fora da área visível')
-    assert(bar.y + bar.height <= top + height, 'Atalhos atrás do teclado')
+    assert.equal(bar.y + bar.height, top + height, 'Atalhos fora da borda visível')
     assert.equal((await shell.boundingBox()).y, top)
+    assert.equal(await pageColor(), barColor)
+    assert.equal(
+      await shell.evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor),
+      barColor
+    )
   }
   assert.deepEqual(await shell.boundingBox(), original)
   assert.equal(await field.inputValue(), 'projects')
   assert(await field.evaluate((el) => el === document.activeElement))
+  await shell.locator('[data-control=exit]').tap()
+  assert.equal(await pageColor(), originalColor)
 })
 
 test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e no celular', async (t) => {

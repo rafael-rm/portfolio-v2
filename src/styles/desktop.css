@@ -1,3 +1,6 @@
+:root {
+  --terminal-bar: #0e1e37;
+}
 .embedded.api .api-bar .return-link,
 .embedded .lang {
   display: none;
@@ -211,7 +214,7 @@
 }
 .workspace.maxed {
   width: 100vw;
-  height: 100dvh;
+  height: var(--available);
   border-radius: 0;
   border: 0;
 }
@@ -233,7 +236,7 @@
   background: #233a60;
 }
 .embedded.terminal .console nav {
-  background: #0e1e37;
+  background: var(--terminal-bar);
 }
 .embedded.terminal .console nav button {
   background: #243b5b;
@@ -249,9 +252,18 @@
   }
 }
 @media (max-width: 720px), (max-height: 560px) {
+  /* The keyboard can expose the page background beyond the visual viewport. */
+  html:has(.workspace[open] [data-open='terminal'][aria-pressed='true']) {
+    background: var(--terminal-bar);
+    overscroll-behavior-y: none;
+  }
+  .workspace:has([data-open='terminal'][aria-pressed='true'])::backdrop {
+    background: var(--terminal-bar);
+    backdrop-filter: none;
+  }
   .workspace {
     width: 100vw;
-    height: 100dvh;
+    height: var(--available);
     border-radius: 0;
     border: 0;
     box-shadow: none;
