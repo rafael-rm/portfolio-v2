@@ -226,8 +226,15 @@ export function makeScene(canvas, art, activate, reduced) {
     }
     const dx = e.clientX - down.x,
       dy = e.clientY - down.y
-    if (!down.dragged && Math.hypot(dx, dy) < 6) return
-    down.dragged = true
+    if (!down.dragged) {
+      if (Math.hypot(dx, dy) < 6) return
+      // The first vertical moves arrive before the browser takes over scrolling.
+      if (e.pointerType === 'touch' && Math.abs(dy) >= Math.abs(dx)) {
+        down = null
+        return
+      }
+      down.dragged = true
+    }
     target.angle = clamp(down.angle + (dx * 3.9) / canvas.clientWidth, -maxYaw, maxYaw)
     target.tilt = clamp(down.tilt + (dy * 1.95) / canvas.clientHeight, minTilt, maxTilt)
     request()

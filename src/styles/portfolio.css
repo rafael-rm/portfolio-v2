@@ -637,6 +637,12 @@
     font-size: 13px;
   }
 }
+@media (pointer: coarse) {
+  /* Avoid stretching the page when a swipe continues past the top. */
+  html:has(> body.camadas) {
+    overscroll-behavior-y: none;
+  }
+}
 @media (max-width: 760px) {
   .camadas {
     --gutter: 6vw;
@@ -650,10 +656,10 @@
     width: 49px;
   }
   .layer-hero {
-    /* Keep the controls in flow. Let the section grow on very short screens. */
+    /* Keep the hero stable as the browser toolbar hides and returns on scroll. */
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr minmax(208px, max-content);
-    height: calc(100dvh - var(--topbar-height));
+    height: calc(100svh - var(--topbar-height));
     min-height: min-content;
     padding: 14px 0 calc(24px + env(safe-area-inset-bottom, 0px));
     gap: 20px;

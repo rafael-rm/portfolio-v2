@@ -23,11 +23,12 @@ before(async () => {
 })
 after(async () => browser?.close())
 
-async function openPage(t, width = 1366) {
+async function openPage(t, width = 1366, options = {}) {
   const page = await browser.newPage({
     viewport: { width, height: 850 },
     hasTouch: width < 600,
     reducedMotion: 'reduce',
+    ...options,
   })
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -333,6 +334,56 @@ test('A barra acompanha a altura da tela no celular e rola junto com o computado
       else assert(bottom > height)
     }
   }
+})
+
+test('A barra do navegador pode recolher sem deslocar o topo ou redimensionar o computador', async (t) => {
+  const p = await openPage(t, 360, { isMobile: true })
+  await p.setViewportSize({ width: 360, height: 720 })
+  await p.goto(portable)
+  await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+  await p.evaluate(() => document.fonts.ready)
+  const layout = () =>
+    p.locator('.layer-hero h1, .machine canvas, .machine figcaption').evaluateAll((items) =>
+      items.map((el) => {
+        const { top, width, height } = el.getBoundingClientRect()
+        return [top + scrollY, width, height]
+      })
+    )
+  const initial = await layout()
+  const session = await p.context().newCDPSession(p)
+  await p.evaluate(() => scrollTo({ top: 120, behavior: 'instant' }))
+  await p.setViewportSize({ width: 360, height: 800 })
+  await session.send('Emulation.setSmallViewportHeightDifferenceOverride', { difference: 80 })
+  assert.deepEqual(await layout(), initial)
+})
+
+test('O toque vertical sobre o computador rola a página e o horizontal gira o modelo', async (t) => {
+  const p = await openPage(t, 360, { isMobile: true, deviceScaleFactor: 2 })
+  await p.goto(portable)
+  const canvas = p.locator('.machine canvas')
+  await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+  if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
+  await p.evaluate(() => document.fonts.ready)
+  const session = await p.context().newCDPSession(p)
+  async function swipe(dx, dy) {
+    const rect = await canvas.boundingBox()
+    const x = rect.x + rect.width / 2
+    const y = rect.y + rect.height / 2
+    for (const step of [0, 0.08, 0.25, 0.5, 1]) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: step ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: x + dx * step, y: y + dy * step }],
+      })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const initial = await canvas.screenshot()
+  await p.evaluate(() => scrollTo({ top: 70, behavior: 'instant' }))
+  await swipe(3, 120)
+  await p.waitForFunction(() => scrollY === 0)
+  assert.ok(initial.equals(await canvas.screenshot()), 'O computador se moveu ao rolar')
+  await swipe(-100, 3)
+  assert.ok(!initial.equals(await canvas.screenshot()), 'O giro horizontal não respondeu')
 })
 
 test('A recuperação do WebGL redesenha a cena ociosa sem clique', async (t) => {
