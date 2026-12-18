@@ -316,6 +316,12 @@ function shortcutHover(background, x, y, w, h) {
   return c
 }
 
+// Both renderers use normalized coordinates measured from the top left of the screen.
+export function screenAction(targets, x, y) {
+  const app = targets.find((a) => Math.abs(x - a.x) < a.w / 2 && Math.abs(y - a.y) < a.h / 2)
+  return app?.name ?? 'desk'
+}
+
 export function desktopArt({ profile }, night) {
   const wall = wallpaper(night)
   const icons = ['api', 'terminal'].map((name) => {

@@ -133,6 +133,53 @@ test('O modo 2D mantém a área de trabalho e o Terminal acessíveis no celular'
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 })
 
+test('Os ícones do monitor 2D abrem os programas por toque e por clique', async (t) => {
+  for (const width of [360, 1440]) {
+    const p = await openPage(t, width)
+    await noWebGL(p)
+    await serveSite(p)
+    await p.goto(web + 'portfolio/')
+    const screen = p.locator('.machine.no-gl canvas')
+    await screen.waitFor()
+    await p.evaluate(() => document.fonts.ready)
+    // Aim at the icons and empty wallpaper in the perspective-transformed screen.
+    for (const [x, y, app] of [
+      [0.15, 0.24, 'api'],
+      [0.14, 0.46, 'terminal'],
+      [0.5, 0.55, 'desk'],
+    ]) {
+      await screen.scrollIntoViewIfNeeded()
+      const box = await screen.boundingBox()
+      const px = box.x + box.width * x
+      const py = box.y + box.height * y
+      if (width === 360) await p.touchscreen.tap(px, py)
+      else await p.mouse.click(px, py)
+      if (app === 'desk') await p.locator('.workspace[open] .shortcuts').waitFor()
+      else {
+        const frame = p.frameLocator(`iframe[src*="view=${app}"]`)
+        await frame.locator(app === 'api' ? '.endpoint' : '#command').waitFor()
+      }
+      await p.locator('[data-control=exit]').click()
+    }
+  }
+})
+
+test('Reabrir por um atalho antes do evento de fechamento mantém o programa visível', async (t) => {
+  const p = await openPage(t)
+  await noWebGL(p)
+  await serveSite(p)
+  await p.goto(web + 'portfolio/')
+  await p.locator('[data-wake]').click()
+  await p.evaluate(async () => {
+    const shell = document.querySelector('.workspace')
+    const closed = new Promise((resolve) => shell.addEventListener('close', resolve, { once: true }))
+    shell.querySelector('[data-control=exit]').click()
+    document.querySelector('#projetos .route-link').click()
+    await closed
+  })
+  assert(await p.locator('.workspace .application').isVisible())
+})
+
 test('O histórico cheio não comprime o campo de comando nem corta os atalhos', async (t) => {
   const p = await openPage(t, 1366)
   await noWebGL(p)
@@ -163,6 +210,48 @@ test('O histórico cheio não comprime o campo de comando nem corta os atalhos',
   }
   await nav.locator('[data-command="help"]').click()
   assert.match(await terminal.locator('.echo').last().innerText(), /help$/)
+})
+
+test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página', async (t) => {
+  const p = await openPage(t, 360)
+  await p.setViewportSize({ width: 360, height: 800 })
+  await noWebGL(p)
+  await serveSite(p)
+  await p.goto(web + 'portfolio/')
+  await p.locator('[data-wake]').tap()
+  await p.locator('.shortcuts [data-open=terminal]').tap()
+  const shell = p.locator('.workspace')
+  const terminal = p.frameLocator('iframe[src*="view=terminal"]')
+  const field = terminal.locator('#command')
+  await field.tap()
+  await field.fill('projects')
+  const original = await shell.boundingBox()
+
+  // Some mobile keyboards shrink and then pan only the visual viewport.
+  for (const [event, height, top] of [
+    ['resize', 450, 0],
+    ['scroll', 450, 125],
+    ['resize', 800, 0],
+  ]) {
+    await p.evaluate(
+      ({ event, height, top }) => {
+        Object.defineProperties(window.visualViewport, {
+          height: { configurable: true, value: height },
+          offsetTop: { configurable: true, value: top },
+        })
+        window.visualViewport.dispatchEvent(new Event(event))
+      },
+      { event, height, top }
+    )
+    const input = await field.boundingBox()
+    const bar = await terminal.locator('.console nav').boundingBox()
+    assert(input.y >= top && input.y + input.height <= top + height, 'Campo fora da área visível')
+    assert(bar.y + bar.height <= top + height, 'Atalhos atrás do teclado')
+    assert.equal((await shell.boundingBox()).y, top)
+  }
+  assert.deepEqual(await shell.boundingBox(), original)
+  assert.equal(await field.inputValue(), 'projects')
+  assert(await field.evaluate((el) => el === document.activeElement))
 })
 
 test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e no celular', async (t) => {
@@ -329,8 +418,10 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   await p.locator('.machine.no-gl').waitFor()
   const original = await p.locator('.machine canvas').elementHandle()
   const language = p.locator('.topbar [data-lang]')
+  assert.match(await language.getAttribute('aria-label'), /^EN\b/)
   await language.tap()
   await p.waitForURL(site + 'en/**')
+  assert.match(await language.getAttribute('aria-label'), /^PT\b/)
   await checkIcons()
   assert.equal(await p.locator('html').getAttribute('lang'), 'en')
   assert.equal(await p.locator('[property="og:locale"]').getAttribute('content'), 'en_US')
@@ -381,6 +472,7 @@ test('API e Terminal publicados dispensam o Three.js e a API direta mantém Volt
   const requests = await serveSite(p)
   await p.goto(web + 'portfolio/en/?view=api#perfil')
   await p.locator('.api-side a[href="#projetos"]').click()
+  assert(await p.getByRole('button', { name: /Search (Ctrl|⌘) K/ }).isVisible())
   await p.waitForURL('**#projetos')
   await p.goBack()
   await p.waitForURL('**#perfil')
@@ -398,6 +490,7 @@ test('API e Terminal publicados dispensam o Three.js e a API direta mantém Volt
   }
   await p.goto(web + 'portfolio/?view=terminal')
   await p.locator('#command').waitFor()
+  assert(await p.getByRole('button', { name: /^clear\b/i }).isVisible())
   assert.ok(!requests.some((file) => file.includes('/scene-')))
   await p.goto(web + 'portfolio/')
   await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
@@ -563,7 +656,7 @@ test('Consulta pendente bloqueia filtros e o novo recurso recebe foco por teclad
   assert(await p.locator('[data-tech=""]').isEnabled())
 })
 
-test('GET fica em uma linha em rotas longas no celular', async (t) => {
+test('GET e Executar ficam em uma linha mesmo em rotas longas', async (t) => {
   if (!data.projects.length) return t.skip('Sem projetos')
   const p = await openPage(t, 360)
   await serveSite(p)
@@ -572,12 +665,44 @@ test('GET fica em uma linha em rotas longas no celular', async (t) => {
   const method = p.locator('.endpoint > span')
   await method.waitFor()
   await p.evaluate(() => document.fonts.ready)
-  for (const width of [320, 360, 390, 430, 480]) {
+  for (const width of [320, 360, 390, 430, 480, 620, 621, 630, 650]) {
     await p.setViewportSize({ width, height: 800 })
     assert(
       await method.evaluate((el) => el.clientHeight < 2 * parseFloat(getComputedStyle(el).fontSize))
     )
+    const lines = await p.locator('#run').evaluate((button) => {
+      const range = document.createRange()
+      range.selectNodeContents(button.lastChild)
+      return range.getClientRects().length
+    })
+    assert.equal(lines, 1, `Executar em ${width}px`)
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+})
+
+test('API e Terminal mostram o carregamento localizado sem expor o perfil estático', async (t) => {
+  for (const [app, path, message, ready] of [
+    ['api', '', 'Carregando API pessoal…', '.endpoint'],
+    ['terminal', 'en/', 'Loading Terminal…', '#command'],
+  ]) {
+    const p = await openPage(t)
+    await serveSite(p)
+    const gate = Promise.withResolvers()
+    await p.route(`**/assets/${app}-*.js`, async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+    try {
+      await p.goto(web + 'portfolio/' + path + '?view=' + app, { waitUntil: 'domcontentloaded' })
+      const loading = p.getByRole('status')
+      await loading.waitFor()
+      assert.equal(await loading.innerText(), message)
+      assert.equal(await p.locator('.static-profile:visible').count(), 0)
+    } finally {
+      gate.resolve()
+    }
+    await p.locator(ready).waitFor()
+    assert.equal(await p.locator('.app-loading').count(), 0)
   }
 })
 

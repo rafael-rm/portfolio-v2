@@ -63,7 +63,9 @@ export function createUI(context) {
     return `<a class="${cls}" href="${escapeText(url)}" ${url.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}>${title} ${icon('upRight', 16)}</a>`
   }
   function lang() {
-    return `<button class="lang" data-lang aria-label="${t('Switch to English', 'Mudar para português')}">${icon('globe', 16)} ${t('EN', 'PT')}</button>`
+    const code = t('EN', 'PT')
+    const label = t('Switch to English', 'Mudar para português')
+    return `<button class="lang" data-lang lang="${t('en', 'pt-BR')}" aria-label="${code} — ${label}">${icon('globe', 16)} ${code}</button>`
   }
   function nav(items) {
     const links = items.map((id) => `<a href="#${id}">${labels[id]}</a>`).join('')

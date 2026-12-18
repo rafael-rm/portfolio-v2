@@ -40,21 +40,26 @@ export function api(ui) {
   let projectTech = readTech()
   const docs = t('Documentação', 'Documentation')
   const find = t('Buscar', 'Search')
-  const shortcut = `<button data-search aria-label="${find}">${icon('search', 18)}<span>${find}</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>`
+  const mac = /Mac/.test(navigator.platform)
+  const shortcut = (compact = false) => {
+    const label = compact ? `aria-label="${find}"` : ''
+    const text = compact ? '' : `<span>${find}</span> <kbd>${mac ? '⌘' : 'Ctrl'} K</kbd>`
+    return `<button data-search ${label} aria-keyshortcuts="${mac ? 'Meta' : 'Control'}+K">${icon('search', 18)}${text}</button>`
+  }
   const links = (items) =>
     items
       .map(({ id, label, glyph }) => `<a href="#${id}">${icon(glyph, 17)}${escapeText(label)}</a>`)
       .join('')
   root.innerHTML = `<aside class="api-side">
     <a class="brand-api" href="#perfil">${icon('layers', 29)}${escapeText(brand)}</a>
-    ${shortcut}
+    ${shortcut()}
     <nav><b>${t('Referência', 'Reference')}<span>v1</span></b>${links(sections)}
     <b>${t('Repositórios', 'Repositories')}<span>${repos.length}</span></b>${links(repos)}</nav>
     </aside>
     <div class="doc">
       <header class="api-bar"><a class="mobile-api" href="#perfil">${icon('layers', 24)}${escapeText(brand)}</a>
       <div>${icon('book', 18)}${docs}${icon('next', 14)}<b></b></div>
-      ${returnLink()}${toTerminal}${link(github, 'GitHub')}${shortcut}${lang()}<button class="menu" data-menu aria-label="Menu">${icon('menu', 24)}</button></header>
+      ${returnLink()}${toTerminal}${link(github, 'GitHub')}${shortcut(true)}${lang()}<button class="menu" data-menu aria-label="Menu">${icon('menu', 24)}</button></header>
       <main></main>
     </div>`
   function syntax(match) {

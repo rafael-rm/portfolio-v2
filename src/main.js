@@ -3,7 +3,7 @@ import { metadata } from './metadata.js'
 import { createUI } from './components/ui.js'
 import { mountPortfolio, renderPortfolio } from './components/portfolio.js'
 import { connectApp, desktop } from './computer/desktop.js'
-import { desktopArt } from './computer/wallpaper.js'
+import { desktopArt, screenAction } from './computer/wallpaper.js'
 import './styles/base.css'
 import './styles/api.css'
 import './styles/portfolio.css'
@@ -18,6 +18,7 @@ function home(ui) {
   }
   let night = ui.initialNight
   let workspace, scene, updateScreen
+  let fallbackTargets = []
   const artwork = new Map()
   function getArt() {
     if (!artwork.has(night)) artwork.set(night, desktopArt(ui, night))
@@ -118,7 +119,12 @@ function home(ui) {
   }
   btn('[data-wake]').onclick = () => activate('desk')
   canvas.addEventListener('click', (e) => {
-    if (e.detail === 0 || !scene) activate('desk')
+    if (e.detail === 0) return activate('desk')
+    if (scene) return
+    // Offsets are local to the canvas, even with the monitor's CSS perspective.
+    const x = e.offsetX / canvas.clientWidth
+    const y = e.offsetY / canvas.clientHeight
+    activate(screenAction(fallbackTargets, x, y))
   })
   canvas.addEventListener('keydown', (e) => {
     if (['Enter', ' '].includes(e.key)) {
@@ -161,7 +167,8 @@ function home(ui) {
       useLinks(error)
     }
   }
-  function drawFallback({ canvas: fallback }) {
+  function drawFallback({ canvas: fallback, targets }) {
+    fallbackTargets = targets
     canvas.width = fallback.width
     canvas.height = fallback.height
     const surface = canvas.getContext('2d')
@@ -198,6 +205,10 @@ async function start() {
   let translate
   if (isApi || isTerminal) {
     connectApp(ui)
+    const loading = ui.t('Carregando', 'Loading') + ' ' + ui.labels[view] + '…'
+    root.innerHTML = `<main><h1 class="app-loading">
+      ${ui.icon(isApi ? 'code' : 'terminal')}<span role="status">${loading}</span>
+    </h1></main>`
     try {
       if (isApi) (await import('./eggs/api.js')).api(ui)
       else (await import('./eggs/terminal.js')).terminal(ui)

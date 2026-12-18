@@ -64,7 +64,7 @@ export function terminal(ui) {
   <section class="console" aria-label="Terminal">
    <div class="titlebar">
     <span>${icon('terminal', 18)} ${user}@dev <i>~/portfolio</i></span>
-    <button data-command="clear" title="${commands.clear}" aria-label="${commands.clear}">${icon('close', 16)} <b>clear</b></button>
+    <button data-command="clear" title="${commands.clear}" aria-label="${t('clear — ', '')}${commands.clear}">${icon('close', 16)} <b>clear</b></button>
     ${expandControl}
    </div>
    <div class="output" role="log" aria-label="${t('Saída do terminal', 'Terminal output')}" tabindex="0"></div>

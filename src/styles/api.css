@@ -161,7 +161,8 @@
   color: #85e2c1;
   font: 650 14px var(--mono);
 }
-.endpoint > span {
+.endpoint > span,
+.endpoint button {
   flex: none;
   white-space: nowrap;
 }
@@ -822,9 +823,6 @@
   }
   .api .api-bar:has(.return-link) .mobile-api {
     margin-right: 0;
-  }
-  .api .endpoint button {
-    flex: none;
   }
   .api .api-search {
     padding: 18px;

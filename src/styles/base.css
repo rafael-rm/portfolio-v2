@@ -334,6 +334,22 @@ dialog .tags {
 [hidden] {
   display: none !important;
 }
+.api .static-profile,
+.terminal .static-profile {
+  display: none;
+}
+.app-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 100dvh;
+  color: var(--action);
+  font:
+    500 14px Jet,
+    monospace;
+  letter-spacing: normal;
+}
 .static-profile {
   padding-block: 6vh;
 }

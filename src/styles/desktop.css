@@ -35,10 +35,15 @@
   --text: #fff;
   --accent: #ffcba2;
   --corner: 14px;
+  --available: 100dvh;
+  --viewport-top: 0px;
+  /* Center the dialog within the visible area above the on-screen keyboard. */
+  top: var(--viewport-top);
+  bottom: calc(100% - var(--viewport-top) - var(--available));
   width: min(94vw, 1200px);
   height: min(89dvh, 63vw, 770px);
   max-width: 100vw;
-  max-height: var(--available, 100dvh);
+  max-height: var(--available);
   padding: 0;
   border-radius: var(--corner);
   background: #152756;

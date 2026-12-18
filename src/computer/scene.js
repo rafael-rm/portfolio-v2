@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildMonitor } from './monitor.js'
+import { screenAction } from './wallpaper.js'
 const clamp = T.MathUtils.clamp
 function lighting(scene) {
   const sun = (x, y, z, color, k) => {
@@ -206,14 +207,8 @@ export function makeScene(canvas, art, activate, reduced) {
     ray.setFromCamera(pointer, camera)
     const [item] = ray.intersectObjects(parts, false)
     if (!item) return null
-    if (item.object === glass) {
-      const uv = item.uv
-      const app = glass.userData.targets.find(
-        (a) => Math.abs(uv.x - a.x) < a.w * 0.5 && Math.abs(1 - uv.y - a.y) < a.h * 0.5
-      )
-      if (app) return app.name
-    }
-    return 'desk'
+    if (item.object !== glass) return 'desk'
+    return screenAction(glass.userData.targets, item.uv.x, 1 - item.uv.y)
   }
   canvas.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return

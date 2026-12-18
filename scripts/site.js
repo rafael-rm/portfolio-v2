@@ -138,6 +138,13 @@ ${icons}
 ${styles}
 </head>
 <body>
+<script>
+  // Select the app background before the deferred module loads. With JS disabled the profile stays visible.
+  {
+    const view = new URLSearchParams(location.search).get('view')
+    if (view === 'api' || view === 'terminal') document.body.className = view
+  }
+</script>
 <div id="portfolio">${staticProfile(profile, lang)}</div>
 <dialog aria-labelledby="dialog-title"></dialog>
 ${script}

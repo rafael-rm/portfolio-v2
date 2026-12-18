@@ -110,8 +110,15 @@ export function desktop(ui, getArt) {
   function clock() {
     el('time').textContent = new Date().toTimeString().slice(0, 5)
   }
+  const viewport = window.visualViewport
   function fit() {
-    shell.style.setProperty('--available', (window.visualViewport?.height || innerHeight) + 'px')
+    if (!viewport?.height) return
+    shell.style.setProperty('--available', viewport.height + 'px')
+    shell.style.setProperty('--viewport-top', viewport.offsetTop + 'px')
+  }
+  function stopFitting() {
+    viewport?.removeEventListener('resize', fit)
+    viewport?.removeEventListener('scroll', fit)
   }
   shell.addEventListener('click', (e) => {
     if (e.target === shell) {
@@ -147,9 +154,11 @@ export function desktop(ui, getArt) {
     }
   })
   shell.addEventListener('close', () => {
+    // A shortcut can reopen the dialog before the previous close event is dispatched.
+    if (shell.open) return
     clearInterval(timer)
-    window.visualViewport?.removeEventListener('resize', fit)
-    maximize(false)
+    timer = undefined
+    stopFitting()
     minimize()
   })
   function onMessage(e) {
@@ -166,10 +175,12 @@ export function desktop(ui, getArt) {
       el('canvas')?.remove()
       shell.prepend(wall)
     }
+    maximize(false)
     fit()
     clock()
-    timer = setInterval(clock, 15000)
-    window.visualViewport?.addEventListener('resize', fit)
+    timer ??= setInterval(clock, 15000)
+    viewport?.addEventListener('resize', fit)
+    viewport?.addEventListener('scroll', fit)
     shell.showModal()
     if (apps.includes(name)) open(name, hash)
     else minimize()
@@ -201,7 +212,7 @@ export function desktop(ui, getArt) {
   }
   function destroy() {
     clearInterval(timer)
-    window.visualViewport?.removeEventListener('resize', fit)
+    stopFitting()
     window.removeEventListener('message', onMessage)
     el('canvas')?.remove()
     shell.remove()
