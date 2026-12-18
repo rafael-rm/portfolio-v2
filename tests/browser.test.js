@@ -269,7 +269,7 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
   assert.equal(await pageColor(), originalColor)
 })
 
-test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e no celular', async (t) => {
+test('O tema fica ao lado do idioma e a barra mantém apenas abrir e inclinar', async (t) => {
   for (const width of [1366, 320]) {
     const page = await openPage(t, width)
     const mobile = width === 320
@@ -277,19 +277,26 @@ test('A barra mostra apenas o ícone de inclinação antes do tema no desktop e 
     const canvas = page.locator('.machine canvas')
     const bar = page.locator('.machine figcaption')
     const tilt = bar.locator('[data-mechanism]')
-    const theme = bar.locator('[data-light]')
+    const theme = page.locator('.topbar [data-light]')
+    const language = page.locator('.topbar [data-lang]')
+    assert.equal(await page.locator('[data-light]').count(), 1)
+    assert.equal(await page.locator('.topbar [data-light] + [data-lang]').count(), 1)
+    assert.equal(await theme.getAttribute('aria-label'), mobile ? 'Dark mode' : 'Modo escuro')
+    assert.equal(await theme.innerText(), '')
+    assert(await theme.locator('svg').isVisible())
+    const left = await theme.boundingBox()
+    const right = await language.boundingBox()
+    assert(left.x + left.width <= right.x && right.x + right.width <= width)
+    assert.equal(left.y + left.height / 2, right.y + right.height / 2)
+    assert.equal(await bar.locator('button').count(), 2)
+    assert.equal(await bar.locator('[data-wake] + [data-mechanism]').count(), 1)
     await page.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
     if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
 
-    assert.equal(await bar.locator('button').count(), 3)
-    assert.equal(await bar.locator('[data-wake] + [data-mechanism] + [data-light]').count(), 1)
     assert.equal(await page.locator('.machine [data-turn]').count(), 0)
     assert.equal(await tilt.innerText(), '')
     assert.equal(await tilt.getAttribute('aria-label'), mobile ? 'Tilt' : 'Inclinar')
     assert(await tilt.locator('svg').isVisible())
-    const left = await tilt.boundingBox()
-    const right = await theme.boundingBox()
-    assert(left.x + left.width <= right.x && right.x + right.width <= width)
 
     if (mobile) await tilt.tap()
     else {
@@ -487,6 +494,10 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   await language.tap()
   await p.waitForURL(site + 'en/**')
   assert.match(await language.getAttribute('aria-label'), /^PT\b/)
+  const theme = p.locator('.topbar [data-light]')
+  await theme.tap()
+  assert.equal(await theme.getAttribute('aria-label'), 'Light mode')
+  assert(await p.locator('body.night-mode').count())
   await checkIcons()
   assert.equal(await p.locator('html').getAttribute('lang'), 'en')
   assert.equal(await p.locator('[property="og:locale"]').getAttribute('content'), 'en_US')
@@ -509,6 +520,9 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   }
   await p.goBack()
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projetos')
+  assert.equal(await theme.getAttribute('aria-label'), 'Modo claro')
+  await theme.tap()
+  assert.equal(await p.locator('body.night-mode').count(), 0)
   assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), data.siteUrl)
   await p.goForward()
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
@@ -805,6 +819,9 @@ test('Links diretos abrem API e Terminal mesmo sem desenho 2D', async (t) => {
   const site = web + 'portfolio/en/'
   await p.goto(site)
   await p.locator('.machine .app-links a').first().waitFor()
+  assert(await p.locator('.machine figcaption').isHidden())
+  await p.locator('.topbar [data-light]').tap()
+  assert(await p.locator('body.night-mode').count())
   await p.locator('#projetos .route-link').click()
   assert.equal(await p.locator('.endpoint b').innerText(), '/v1/projects')
   await p.goto(site)

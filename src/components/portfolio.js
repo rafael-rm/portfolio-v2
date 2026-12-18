@@ -13,7 +13,6 @@ export function mountPortfolio({ root, icon }) {
           <figcaption>
             <button data-wake aria-haspopup="dialog"></button>
             <button data-mechanism disabled aria-pressed="false">${icon('tilt', 20)}</button>
-            <button data-light></button>
           </figcaption>
         </figure>
       </section>

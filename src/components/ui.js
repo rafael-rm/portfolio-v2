@@ -69,7 +69,9 @@ export function createUI(context) {
   }
   function nav(items) {
     const links = items.map((id) => `<a href="#${id}">${labels[id]}</a>`).join('')
-    return `<nav>${links}</nav>${lang()}<button class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
+    return `<nav>${links}</nav>
+      <div class="preferences"><button data-light></button>${lang()}</div>
+      <button class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
   }
   function tags(items) {
     return `<div class="tags">${items.map((item) => `<span>${escapeText(item)}</span>`).join('')}</div>`

@@ -297,7 +297,7 @@ dialog .tags {
   .topbar nav {
     display: none;
   }
-  .topbar .lang {
+  .topbar .preferences {
     margin-left: auto;
   }
   .menu {

@@ -42,13 +42,12 @@ function home(ui) {
   const figure = root.querySelector('.machine')
   const canvas = figure.querySelector('canvas')
   const btn = (q) => figure.querySelector(q)
-  const theme = btn('[data-light]')
   const mechanism = btn('[data-mechanism]')
 
   function useLinks(error) {
     console.warn('Desktop graphics unavailable', error)
     updateScreen = undefined
-    canvas.hidden = mechanism.hidden = btn('[data-wake]').hidden = true
+    canvas.hidden = btn('figcaption').hidden = true
     figure.classList.remove('no-gl')
     figure.classList.add('links-only')
     btn('.app-links').hidden = false
@@ -58,7 +57,7 @@ function home(ui) {
     }
   }
 
-  function applyTheme() {
+  function applyTheme(theme) {
     const { t } = ui
     document.body.classList.toggle('night-mode', night)
     theme.title = night ? t('Modo claro', 'Light mode') : t('Modo escuro', 'Dark mode')
@@ -97,13 +96,15 @@ function home(ui) {
     )
     btn('[data-wake]').innerHTML = icon('pc', 18) + open
     mechanism.setAttribute('aria-label', t('Inclinar', 'Tilt'))
-    applyTheme()
+    const theme = root.querySelector('[data-light]')
+    theme.onclick = toggleTheme
+    applyTheme(theme)
   }
   translate(ui)
 
-  theme.onclick = () => {
+  function toggleTheme(event) {
     night = !night
-    applyTheme()
+    applyTheme(event.currentTarget)
     try {
       localStorage.setItem('camadas.theme', night ? 'dark' : 'light')
     } catch {}
