@@ -1,10 +1,18 @@
-const apps = ['api', 'terminal']
-export function desktop(ui, getArt) {
+import type { UI } from '../components/ui.ts'
+import { apps, type App, type DesktopAction } from '../context.ts'
+import { required } from '../dom.ts'
+import type { DesktopArt } from './wallpaper.ts'
+
+function isApp(name: unknown): name is App {
+  return apps.some((app) => name === app)
+}
+
+export function desktop(ui: UI, getArt: () => DesktopArt) {
   const { t, labels, profile, viewURL, reduced, escapeText, icon } = ui
   const menu = t('Área de trabalho', 'Desktop')
   const back = t('Voltar ao portfólio', 'Back to portfolio')
   const { icons } = getArt()
-  function button(key, label, glyph) {
+  function button(key: string, label: string, glyph: string) {
     return `<button data-control="${key}" aria-label="${label}" title="${label}">${icon(glyph, 18)}</button>`
   }
 
@@ -26,13 +34,13 @@ export function desktop(ui, getArt) {
    ${button('close', t('Fechar programa', 'Close program'), 'close')}
    </div>
  </section>`
-  const el = (q) => shell.querySelector(q)
+  const el = (selector: string) => required(shell, selector)
   const launch = el('.shortcuts'),
     tabs = el('.running'),
     pane = el('.application')
-  const openFrames = new Map()
-  let active = null,
-    timer
+  const openFrames = new Map<App, HTMLIFrameElement>()
+  let active: App | null = null
+  let timer: number | undefined
   for (const { name, canvas } of icons) {
     for (const section of [launch, tabs]) {
       const trigger = document.createElement('button')
@@ -57,21 +65,19 @@ export function desktop(ui, getArt) {
     for (const name of apps) {
       const frame = openFrames.get(name)
       if (frame) frame.hidden = name !== active
-      tabs
-        .querySelector(`[data-open="${name}"]`)
-        .setAttribute('aria-pressed', String(active === name))
-      launch.querySelector(`[data-open="${name}"]`).classList.toggle('loaded', Boolean(frame))
+      required(tabs, `[data-open="${name}"]`).setAttribute('aria-pressed', String(active === name))
+      required(launch, `[data-open="${name}"]`).classList.toggle('loaded', Boolean(frame))
     }
   }
-  function open(name, hash = '') {
-    if (!apps.includes(name)) return
+  function open(name: App, hash = '') {
     // A section link starts a fresh query. Switching tabs still resumes the current session.
-    if (hash && openFrames.has(name)) {
-      openFrames.get(name).remove()
-      openFrames.delete(name)
+    let frame = openFrames.get(name)
+    if (hash && frame) {
+      frame.remove()
+      frame = undefined
     }
-    if (!openFrames.has(name)) {
-      const frame = document.createElement('iframe')
+    if (!frame) {
+      frame = document.createElement('iframe')
       frame.title = labels[name]
       frame.src = viewURL(name) + '&embedded=1' + hash
       openFrames.set(name, frame)
@@ -81,9 +87,8 @@ export function desktop(ui, getArt) {
     refresh()
     el('.window-bar strong').innerHTML =
       icon(name === 'api' ? 'code' : 'terminal', 17) + labels[name]
-    const frame = openFrames.get(name)
     frame.focus({ preventScroll: true })
-    frame.contentWindow.postMessage('resume', '*')
+    frame.contentWindow?.postMessage('resume', '*')
     if (!reduced.matches)
       pane.animate(
         [
@@ -93,7 +98,7 @@ export function desktop(ui, getArt) {
         { duration: 168 }
       )
   }
-  function maximize(on) {
+  function maximize(on: boolean) {
     shell.classList.toggle('maxed', on)
     const toggle = el('[data-control=size]')
     toggle.title = on ? t('Restaurar', 'Restore') : t('Maximizar', 'Maximize')
@@ -105,7 +110,7 @@ export function desktop(ui, getArt) {
     active = null
     refresh()
     if (shell.open)
-      launch.querySelector(`[data-open="${previous || 'api'}"]`).focus({ preventScroll: true })
+      required(launch, `[data-open="${previous || 'api'}"]`).focus({ preventScroll: true })
   }
   function clock() {
     el('time').textContent = new Date().toTimeString().slice(0, 5)
@@ -126,9 +131,10 @@ export function desktop(ui, getArt) {
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
         shell.close()
     }
+    if (!(e.target instanceof Element)) return
     const key = e.target.closest('button')?.dataset
     if (!key) return
-    if (key.open) return key.open === active ? minimize() : open(key.open)
+    if (isApp(key.open)) return key.open === active ? minimize() : open(key.open)
     switch (key.control) {
       case 'min':
       case 'home':
@@ -138,7 +144,8 @@ export function desktop(ui, getArt) {
         maximize(!shell.classList.contains('maxed'))
         break
       case 'close':
-        openFrames.get(active).remove()
+        if (!active) return
+        openFrames.get(active)?.remove()
         openFrames.delete(active)
         minimize()
         break
@@ -161,28 +168,28 @@ export function desktop(ui, getArt) {
     stopFitting()
     minimize()
   })
-  function onMessage(e) {
-    if (!shell.open || !active || e.source !== openFrames.get(active).contentWindow) return
+  function onMessage(e: MessageEvent<unknown>) {
+    if (!shell.open || !active || e.source !== openFrames.get(active)?.contentWindow) return
     if (e.data === 'minimize') minimize()
-    else if (apps.includes(e.data)) open(e.data)
+    else if (isApp(e.data)) open(e.data)
   }
   document.body.append(shell)
   window.addEventListener('message', onMessage)
-  function wake(rect, name, hash) {
+  function wake(rect: DOMRect | null, name: DesktopAction, hash?: string) {
     if (shell.open) return
     const { wall } = getArt()
     if (wall.parentNode !== shell) {
-      el('canvas')?.remove()
+      shell.querySelector('canvas')?.remove()
       shell.prepend(wall)
     }
     maximize(false)
     fit()
     clock()
-    timer ??= setInterval(clock, 15000)
+    timer ??= window.setInterval(clock, 15000)
     viewport?.addEventListener('resize', fit)
     viewport?.addEventListener('scroll', fit)
     shell.showModal()
-    if (apps.includes(name)) open(name, hash)
+    if (isApp(name)) open(name, hash)
     else minimize()
     if (reduced.matches) return
     if (!rect) {
@@ -214,22 +221,23 @@ export function desktop(ui, getArt) {
     clearInterval(timer)
     stopFitting()
     window.removeEventListener('message', onMessage)
-    el('canvas')?.remove()
+    shell.querySelector('canvas')?.remove()
     shell.remove()
   }
   return { wake, destroy }
 }
 
-export function connectApp({ embedded, modal }) {
+export function connectApp({ embedded, modal }: UI) {
   if (!embedded) return
   document.body.classList.add('embedded')
   document.addEventListener(
     'click',
     (e) => {
+      if (!(e.target instanceof Element)) return
       const link = e.target.closest('a')
       if (!link?.getAttribute('href')?.startsWith('?')) return
       const name = new URL(link.href).searchParams.get('view')
-      if (!apps.includes(name)) return
+      if (!isApp(name)) return
       e.preventDefault()
       parent.postMessage(name, '*')
     },

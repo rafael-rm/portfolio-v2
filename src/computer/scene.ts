@@ -1,9 +1,21 @@
 import * as T from 'three'
-import { buildMonitor } from './monitor.js'
-import { screenAction } from './wallpaper.js'
+import { buildMonitor } from './monitor.ts'
+import { screenAction, type DesktopArt, type Screen } from './wallpaper.ts'
+import type { DesktopAction } from '../context.ts'
+
+interface Drag {
+  x: number
+  y: number
+  angle: number
+  tilt: number
+  dragged: boolean
+}
+
+export type Scene = NonNullable<ReturnType<typeof makeScene>>
+
 const clamp = T.MathUtils.clamp
-function lighting(scene) {
-  const sun = (x, y, z, color, k) => {
+function lighting(scene: T.Scene) {
+  const sun = (x: number, y: number, z: number, color: T.ColorRepresentation, k: number) => {
     const light = new T.DirectionalLight(color, k)
     light.position.set(x, y, z)
     scene.add(light)
@@ -27,15 +39,16 @@ function lighting(scene) {
   const sheet = document.createElement('canvas')
   sheet.width = 512
   sheet.height = 256
-  const c = sheet.getContext('2d'),
-    gradient = c.createLinearGradient(0, 0, 0, 256)
+  const c = sheet.getContext('2d')
+  if (!c) throw new Error('Canvas 2D unavailable')
+  const gradient = c.createLinearGradient(0, 0, 0, 256)
   for (const [stop, value] of [
     [0, '#e8f1ff'],
     [0.46, '#7386a2'],
     [0.52, '#26314c'],
     [0.74, '#a8b6d0'],
     [1, '#7584a4'],
-  ])
+  ] as const)
     gradient.addColorStop(stop, value)
   c.fillStyle = gradient
   c.fillRect(0, 0, 512, 256)
@@ -49,8 +62,13 @@ function lighting(scene) {
   scene.environment = env
   scene.environmentIntensity = 0.66
 }
-const ease = (x) => x * x * (3 - 2 * x)
-export function makeScene(canvas, art, activate, reduced) {
+const ease = (x: number) => x * x * (3 - 2 * x)
+export function makeScene(
+  canvas: HTMLCanvasElement,
+  art: DesktopArt,
+  activate: (action: DesktopAction) => void,
+  reduced: MediaQueryList
+) {
   const context = canvas.getContext('webgl2', {
     alpha: true,
     antialias: true,
@@ -71,16 +89,16 @@ export function makeScene(canvas, art, activate, reduced) {
   const model = buildMonitor(group, art)
   const { glass, keyboard } = model
   const keyPosition = keyboard.position.y
-  const parts = []
+  const parts: T.Mesh[] = []
   // One press of the outside button should always zoom in from the main screen.
   group.traverse((m) => {
-    if (!m.isMesh || m.renderOrder < 0) return
-    if (m.material.isMeshStandardMaterial) {
+    if (!(m instanceof T.Mesh) || m.renderOrder < 0) return
+    if (m.material instanceof T.MeshStandardMaterial) {
       m.receiveShadow = true
-      m.castShadow = !m.isInstancedMesh
+      m.castShadow = !(m instanceof T.InstancedMesh)
     }
-    if (m.isInstancedMesh) return
-    m.geometry.computeBoundingBox()
+    if (m instanceof T.InstancedMesh) return
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
     parts.push(m)
   })
   const target = { angle: model.angle, tilt: model.elevation, state: 0 }
@@ -90,7 +108,7 @@ export function makeScene(canvas, art, activate, reduced) {
   let frame = 0,
     last = 0,
     ready = false,
-    down,
+    down: Drag | null = null,
     animating = false
   const distance = 19
   const projected = new T.Vector3()
@@ -104,7 +122,9 @@ export function makeScene(canvas, art, activate, reduced) {
     bounds.makeEmpty()
     for (const m of parts) {
       // Fit the projected corners rather than padding an axis-aligned world box.
-      const { min, max } = m.geometry.boundingBox
+      const box = m.geometry.boundingBox
+      if (!box) continue
+      const { min, max } = box
       for (let n = 0; n < 8; n++) {
         projected
           .set(n & 1 ? max.x : min.x, n & 2 ? max.y : min.y, n & 4 ? max.z : min.z)
@@ -137,12 +157,12 @@ export function makeScene(canvas, art, activate, reduced) {
       canvas.setAttribute('data-render', '3d')
     }
   }
-  function tick(now) {
+  function tick(now: number) {
     frame = 0
     const dt = animating ? Math.min(48, Math.max(1, now - last)) : 12
     last = now
     let more = false
-    for (const key of ['angle', 'tilt', 'state']) {
+    for (const key of ['angle', 'tilt', 'state'] as const) {
       const delta = target[key] - current[key]
       if (reduced.matches || Math.abs(delta) < 0.0005) current[key] = target[key]
       else {
@@ -181,16 +201,16 @@ export function makeScene(canvas, art, activate, reduced) {
   )
   halo.visible = false
   glass.add(halo)
-  let hover = null
-  function highlight(action) {
+  let hover: DesktopAction | null = null
+  function highlight(action: DesktopAction | null) {
     if (action === hover) return
     hover = action
-    const region = glass.userData.targets.find((a) => a.name === action)
-    canvas.title = action === 'desk' ? canvas.dataset.openLabel : ''
+    const region = model.targets.find((a) => a.name === action)
+    canvas.title = action === 'desk' ? (canvas.dataset.openLabel ?? '') : ''
     canvas.style.cursor = action ? 'pointer' : 'grab'
     halo.visible = Boolean(region)
     if (region) {
-      const dimensions = glass.geometry.boundingBox.getSize(new T.Vector3())
+      const dimensions = model.screenBounds.getSize(new T.Vector3())
       const { x: w, y: h } = dimensions
       halo.material.map = region.map
       halo.position.set((region.x - 0.5) * w, (0.5 - region.y) * h, 0.006)
@@ -198,7 +218,7 @@ export function makeScene(canvas, art, activate, reduced) {
     }
     request()
   }
-  function hit(e) {
+  function hit(e: PointerEvent): DesktopAction | null {
     const rect = canvas.getBoundingClientRect()
     const pointer = new T.Vector2(
       ((e.clientX - rect.left) * 2) / rect.width - 1,
@@ -207,8 +227,8 @@ export function makeScene(canvas, art, activate, reduced) {
     ray.setFromCamera(pointer, camera)
     const [item] = ray.intersectObjects(parts, false)
     if (!item) return null
-    if (item.object !== glass) return 'desk'
-    return screenAction(glass.userData.targets, item.uv.x, 1 - item.uv.y)
+    if (item.object !== glass || !item.uv) return 'desk'
+    return screenAction(model.targets, item.uv.x, 1 - item.uv.y)
   }
   canvas.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return
@@ -258,22 +278,24 @@ export function makeScene(canvas, art, activate, reduced) {
     request()
   }
   return {
-    setScreen({ canvas, targets }) {
+    setScreen({ canvas, targets }: Screen) {
       // Reuse the GPU textures so the pose, focus and any active highlight survive.
-      glass.material.map.image = canvas
-      glass.material.map.needsUpdate = true
-      for (const { name, map } of glass.userData.targets) {
-        map.image = targets.find((target) => target.name === name).hover
+      model.map.image = canvas
+      model.map.needsUpdate = true
+      for (const { name, map } of model.targets) {
+        const next = targets.find((target) => target.name === name)
+        if (!next) continue
+        map.image = next.hover
         map.needsUpdate = true
       }
       request()
     },
-    setState(on) {
+    setState(on: boolean) {
       highlight(null)
       target.state = on ? 1 : 0
       request()
     },
-    move(key) {
+    move(key: string) {
       highlight(null)
       if (key === 'Home') return reset()
       const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft')
@@ -284,7 +306,7 @@ export function makeScene(canvas, art, activate, reduced) {
     },
     screenRect() {
       const rect = canvas.getBoundingClientRect()
-      const shape = glass.geometry.boundingBox.clone()
+      const shape = model.screenBounds.clone()
       transform
         .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
         .multiply(glass.matrixWorld)

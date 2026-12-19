@@ -1,9 +1,12 @@
+import type { Language } from './data.ts'
+import type { Profile } from './model.ts'
+
 // Used by both the static HTML and in-page language switching.
-export function pageUrls(siteUrl) {
+export function pageUrls(siteUrl: string) {
   return { 'pt-BR': siteUrl, en: new URL('en/', siteUrl).href }
 }
 
-export function metadata(profile, language) {
+export function metadata(profile: Profile, language: Language) {
   const { siteUrl, name, first, last, role, intro, contact, company, skills } = profile
   const lang = language === 'en' ? 'en' : 'pt-BR'
   const urls = pageUrls(siteUrl)

@@ -39,7 +39,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm run build` to build the site or `npm run test:all` to run the full test suite.
+Run `npm run typecheck` to check TypeScript types. `npm run build` checks types and builds the site. `npm run test:all` also runs the unit and browser tests.
 
 ---
 

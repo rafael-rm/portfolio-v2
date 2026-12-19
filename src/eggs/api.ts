@@ -1,6 +1,8 @@
-import { projectList } from '../model.js'
-import { setupSearch } from './search.js'
-export function api(ui) {
+import type { UI } from '../components/ui.ts'
+import { required } from '../dom.ts'
+import { projectList, type Resource } from '../model.ts'
+import { setupSearch } from './search.ts'
+export function api(ui: UI) {
   const {
     profile,
     root,
@@ -29,13 +31,13 @@ export function api(ui) {
     technologies,
   } = profile
   const { sections, repos, entries } = catalog
-  const route = (entry) => entry.path
+  const route = (entry: Resource) => entry.path
   const toTerminal = `<a class="api-shell-link" href="${viewURL('terminal')}" title="Terminal" aria-label="Terminal">${icon('terminal', 18)}<span>Terminal</span></a>`
   let reader = false
   const syncTech = !ui.embedded && location.protocol !== 'file:'
   function readTech() {
     const tech = new URLSearchParams(location.search).get('tech')
-    return technologies.includes(tech) ? tech : ''
+    return tech && technologies.includes(tech) ? tech : ''
   }
   let projectTech = readTech()
   const docs = t('Documentação', 'Documentation')
@@ -46,7 +48,7 @@ export function api(ui) {
     const text = compact ? '' : `<span>${find}</span> <kbd>${mac ? '⌘' : 'Ctrl'} K</kbd>`
     return `<button data-search ${label} aria-keyshortcuts="${mac ? 'Meta' : 'Control'}+K">${icon('search', 18)}${text}</button>`
   }
-  const links = (items) =>
+  const links = (items: Resource[]) =>
     items
       .map(({ id, label, glyph }) => `<a href="#${id}">${icon(glyph, 17)}${escapeText(label)}</a>`)
       .join('')
@@ -62,10 +64,10 @@ export function api(ui) {
       ${returnLink()}${toTerminal}${link(github, 'GitHub')}${shortcut(true)}${lang()}<button class="menu" data-menu aria-label="Menu">${icon('menu', 24)}</button></header>
       <main></main>
     </div>`
-  function syntax(match) {
+  function syntax(match: string) {
     const escaped = escapeText(match)
     if (match.endsWith(':')) return `<span class="key">${escaped}</span>`
-    const text = JSON.parse(match)
+    const text: string = JSON.parse(match)
     const repo = repos.find((item) => route(item) === text)
     const url = repo
       ? '#' + repo.id
@@ -77,11 +79,11 @@ export function api(ui) {
     if (!url) return `<span class="str">${escaped}</span>`
     return `<span class="str">"<a href="${escapeText(url)}" ${url.startsWith('https:') ? 'target="_blank" rel="noopener noreferrer"' : ''}>${escapeText(text)}</a>"</span>`
   }
-  function jsonLines(value) {
+  function jsonLines(value: Resource['value']) {
     return JSON.stringify(value, null, 2)
       .replace(
         /\[\s+("[^\[\]{}]+?")\s+\]/g,
-        (_, items) => '[' + items.replace(/\s*\n\s*/g, ' ') + ']'
+        (_, items: string) => '[' + items.replace(/\s*\n\s*/g, ' ') + ']'
       )
       .replace(/"(?:[^"\\]|\\.)*"(?:\s*:)?/g, syntax)
       .split('\n')
@@ -89,7 +91,7 @@ export function api(ui) {
       .join('')
   }
   // A hidden iframe must not consume the browser's Back button.
-  function navigate(id) {
+  function navigate(id: string) {
     if (!entries.some((entry) => entry.id === id)) return
     const hash = '#' + id
     if (!ui.embedded && location.hash !== hash) {
@@ -100,7 +102,8 @@ export function api(ui) {
     showResource(true)
   }
   document.addEventListener('click', (e) => {
-    const link = e.target.closest('a[href^="#"]')
+    if (!(e.target instanceof Element)) return
+    const link = e.target.closest<HTMLAnchorElement>('a[href^="#"]')
     if (
       !link ||
       e.defaultPrevented ||
@@ -119,14 +122,14 @@ export function api(ui) {
     const entry = entries.find((item) => item.id === location.hash.slice(1)) || entries[0]
     const { id, label, heading, description, value } = entry
     const project = projects.find((p) => p.id === id)
-    const main = root.querySelector('main')
+    const main = required(root, 'main')
     const action = t('Executar', 'Run')
     const runLabel = t('Executar consulta', 'Run query')
     const renderFilters = id === 'projetos'
     if (renderFilters && syncTech) projectTech = readTech()
-    root.querySelector('.api-bar b').textContent = label
+    required(root, '.api-bar b').textContent = label
     root
-      .querySelectorAll('nav a')
+      .querySelectorAll<HTMLAnchorElement>('nav a')
       .forEach((a) => a.setAttribute('aria-current', a.hash === '#' + id ? 'page' : 'false'))
     main.innerHTML = `
       <section class="api-hero"><div><h1 tabindex="-1">${escapeText(heading)}</h1><p>${escapeText(description)}</p></div>${apiArt()}</section>
@@ -143,33 +146,33 @@ export function api(ui) {
       </section>
       <p class="offline" aria-live="polite"></p>
       <div class="related"></div>`
-    const filters = main.querySelectorAll('[data-tech]')
-    let json
-    const view = main.querySelector('.read-view')
-    const note = main.querySelector('.offline')
-    const select = main.querySelector('select')
-    const copy = main.querySelector('[data-copy]')
-    const save = main.querySelector('[data-save]')
-    const status = main.querySelector('.status')
-    function pending(enabled) {
+    const filters = main.querySelectorAll<HTMLButtonElement>('[data-tech]')
+    let json: Resource['value']
+    const view = required(main, '.read-view')
+    const note = required(main, '.offline')
+    const select = required(main, 'select')
+    const copy = required<HTMLButtonElement>(main, '[data-copy]')
+    const save = required<HTMLButtonElement>(main, '[data-save]')
+    const status = required(main, '.status')
+    function pending(enabled: boolean) {
       copy.disabled = save.disabled = enabled
       for (const filter of filters) filter.disabled = enabled
       status.textContent = enabled ? t('Pendente', 'Pending') : '200 OK'
       status.classList.toggle('pending', enabled)
     }
-    const pre = main.querySelector('pre')
-    const endpoint = main.querySelector('.endpoint')
-    const run = main.querySelector('#run')
-    function mode(read) {
+    const pre = required(main, 'pre')
+    const endpoint = required<HTMLFormElement>(main, '.endpoint')
+    const run = required<HTMLButtonElement>(main, '#run')
+    function mode(read: boolean) {
       reader = read
-      main.querySelector('[data-mode=json]').setAttribute('aria-pressed', !reader)
-      main.querySelector('[data-mode=read]').setAttribute('aria-pressed', reader)
+      required(main, '[data-mode=json]').setAttribute('aria-pressed', String(!reader))
+      required(main, '[data-mode=read]').setAttribute('aria-pressed', String(reader))
       pre.hidden = reader
       view.hidden = !reader
-      main.querySelector('.related').hidden = renderFilters
+      required(main, '.related').hidden = renderFilters
     }
     main
-      .querySelectorAll('[data-mode]')
+      .querySelectorAll<HTMLButtonElement>('[data-mode]')
       .forEach((b) => (b.onclick = () => mode(b.dataset.mode === 'read')))
     function update() {
       pending(false)
@@ -182,7 +185,7 @@ export function api(ui) {
       copy.innerHTML = icon('copy', 16) + '<span>' + t('Copiar', 'Copy') + '</span>'
       let extra = ''
       if (id === 'perfil') {
-        view.innerHTML = `<h2>${escapeText(role)}${profile.company ? ' · ' + escapeText(profile.company) : ''}</h2><p>${escapeText(profile.about)}</p>${socials()}${tags(value.stack)}`
+        view.innerHTML = `<h2>${escapeText(role)}${profile.company ? ' · ' + escapeText(profile.company) : ''}</h2><p>${escapeText(profile.about)}</p>${socials()}${tags(profile.stack)}`
         if (repos.length)
           extra = `<h2>${t('Projetos em destaque', 'Featured projects')}</h2>${links(repos.slice(0, 3))}`
       } else if (renderFilters) {
@@ -204,10 +207,10 @@ export function api(ui) {
         if (id === 'tecnologias') view.innerHTML = tags(profile.skills)
         extra = links(sections.filter((item) => ['projetos', 'contato'].includes(item.id)))
       }
-      main.querySelector('.related').innerHTML = extra
-      endpoint.querySelector('b').textContent =
+      required(main, '.related').innerHTML = extra
+      required(endpoint, 'b').textContent =
         route(entry) + (tech ? '?tech=' + encodeURIComponent(tech) : '')
-      filters.forEach((b) => b.setAttribute('aria-pressed', b.dataset.tech === tech))
+      filters.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tech === tech)))
       note.textContent =
         t('Consulta local', 'Local query') +
         ' / ' +
@@ -219,7 +222,9 @@ export function api(ui) {
       mode(reader)
     }
     select.onchange = () => {
-      endpoint.querySelector('b').textContent = route(entries.find((e) => e.id === select.value))
+      required(endpoint, 'b').textContent = route(
+        entries.find((e) => e.id === select.value) ?? entry
+      )
       pending(select.value !== id)
       if (select.value !== id)
         note.textContent = t(
@@ -230,7 +235,7 @@ export function api(ui) {
     }
     for (const filter of filters) {
       filter.onclick = () => {
-        projectTech = filter.dataset.tech
+        projectTech = filter.dataset.tech ?? ''
         if (syncTech) {
           const url = new URL(location.href)
           if (projectTech) url.searchParams.set('tech', projectTech)
@@ -252,9 +257,7 @@ export function api(ui) {
         t('Consulta local concluída às ', 'Local query completed at ') +
         new Date().toLocaleTimeString()
       if (!reduced.matches)
-        main
-          .querySelector('.response')
-          .animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 240 })
+        required(main, '.response').animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 240 })
       setTimeout(() => (run.innerHTML = icon('play', 15) + action), 1200)
     }
     save.onclick = () => {
@@ -283,7 +286,7 @@ export function api(ui) {
     }
     update()
     window.scrollTo({ top: 0, behavior: 'instant' })
-    if (moveFocus) main.querySelector('h1').focus({ preventScroll: true })
+    if (moveFocus) required(main, 'h1').focus({ preventScroll: true })
   }
   window.addEventListener('hashchange', () => showResource(true))
   setupSearch(ui, navigate)
@@ -291,15 +294,16 @@ export function api(ui) {
 }
 
 function apiArt() {
-  const cube = (x, y, z, size, top, left, right) => {
+  type Palette = [string, string, string]
+  const cube = (x: number, y: number, z: number, size: number, ...[top, left, right]: Palette) => {
     const X = 130 + 36 * (x - y),
       Y = 91 + 19 * (x + y) - 40 * z
     return `<g transform="translate(${X} ${Y}) scale(${size})" stroke="#1a1825" stroke-width="2.2" stroke-linejoin="round">
       <path d="M0-36 34-18 0 0-34-18Z" fill="${top}"/><path d="M0 0v38l-34-18v-38Z" fill="${left}"/><path d="M0 0v38l34-18v-38Z" fill="${right}"/></g>`
   }
-  const purple = ['#decfff', '#ad8cf5', '#805ed2'],
-    orange = ['#ffdcc3', '#ffa078', '#e56e61'],
-    green = ['#a8fff0', '#56d6b3', '#27a78f']
+  const purple: Palette = ['#decfff', '#ad8cf5', '#805ed2'],
+    orange: Palette = ['#ffdcc3', '#ffa078', '#e56e61'],
+    green: Palette = ['#a8fff0', '#56d6b3', '#27a78f']
   return `<svg class="api-art" viewBox="0 0 260 210" aria-hidden="true">
     <g stroke="#777092" stroke-dasharray="4 4" fill="none"><path d="M7 139 226 23M36 62l206 110M19 101l179 95M70 191l176-94M130 20v176"/></g>
     ${cube(0, 0, 0, 1, ...purple)}${cube(0, 1, 0, 1, ...purple)}${cube(1, 0, 0, 1, ...orange)}${cube(1, 1, 0, 1, ...purple)}

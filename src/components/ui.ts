@@ -1,4 +1,10 @@
-const paths = {
+import type { Context } from '../context.ts'
+import type { Project, SectionId } from '../model.ts'
+import { required } from '../dom.ts'
+
+export type UI = ReturnType<typeof createUI>
+
+const paths: Record<string, string> = {
   pc: 'M3 3h18v13H3zM12 16v5M7 21h10',
   tilt: 'M8 3.5h12a1.5 1.5 0 0 1 1.4 2l-3.3 9a2.25 2.25 0 0 1-2.1 1.5H4a1.5 1.5 0 0 1-1.4-2l3.3-9A2.25 2.25 0 0 1 8 3.5ZM10 16v5m-4.5 0h9',
   award: 'M5 9a7 7 0 1 0 14 0 7 7 0 0 0-14 0M7 14l-2 8 7-4 7 4-2-8M12 6v6m-3-3h6',
@@ -31,11 +37,11 @@ const paths = {
   moon: 'M21 14A9.5 9.5 0 0 1 10 3 9.5 9.5 0 1 0 21 14Z',
   globe: 'M2 12a10 10 0 1 0 20 0 10 10 0 0 0-20 0M12 2a16 16 0 0 0 0 20 16 16 0 0 0 0-20M2 12h20',
 }
-export function icon(id, size = 20) {
+export function icon(id = 'box', size = 20) {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${Object.hasOwn(paths, id) ? paths[id] : paths.box}"/></svg>`
 }
 
-export function escapeText(value) {
+export function escapeText(value: unknown) {
   return String(value)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -44,7 +50,7 @@ export function escapeText(value) {
     .replaceAll("'", '&#39;')
 }
 
-export function createUI(context) {
+export function createUI(context: Context) {
   const { t, profile, labels, modal, viewURL } = context
   const {
     jobs,
@@ -59,7 +65,7 @@ export function createUI(context) {
   function returnLink() {
     return `<a class="return-link" href="${viewURL()}" title="${t('Voltar ao portfólio', 'Back to portfolio')}">${icon('left', 16)}${t('Portfólio', 'Portfolio')}</a>`
   }
-  function link(url, title, cls = '') {
+  function link(url: string, title: string, cls = '') {
     return `<a class="${cls}" href="${escapeText(url)}" ${url.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}>${title} ${icon('upRight', 16)}</a>`
   }
   function lang() {
@@ -67,16 +73,16 @@ export function createUI(context) {
     const label = t('Switch to English', 'Mudar para português')
     return `<button class="lang" data-lang lang="${t('en', 'pt-BR')}" aria-label="${code} — ${label}">${icon('globe', 16)} ${code}</button>`
   }
-  function nav(items) {
+  function nav(items: SectionId[]) {
     const links = items.map((id) => `<a href="#${id}">${labels[id]}</a>`).join('')
     return `<nav>${links}</nav>
       <div class="preferences"><button data-light></button>${lang()}</div>
       <button class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
   }
-  function tags(items) {
+  function tags(items: string[]) {
     return `<div class="tags">${items.map((item) => `<span>${escapeText(item)}</span>`).join('')}</div>`
   }
-  function projectLink(project) {
+  function projectLink(project: Project) {
     return link(project.url, t('Ver no GitHub', 'View on GitHub'), 'action')
   }
   function jobList() {
@@ -98,34 +104,37 @@ export function createUI(context) {
  <button data-email title="${hint}" aria-label="${hint}">${icon('copy', 15)}</button>
  <span role="status"></span></div>`
   }
-  async function copyAddress(button) {
+  const copyTimers = new WeakMap<HTMLElement, number>()
+  async function copyAddress(button: HTMLElement) {
     const status = button.nextElementSibling
     const tools = button.parentElement
+    if (!tools || !status) return
     try {
       await navigator.clipboard.writeText(email)
       button.innerHTML = icon('check', 16)
       status.textContent = t('E-mail copiado', 'Email copied')
     } catch {
       const range = document.createRange()
-      range.selectNodeContents(tools.querySelector('a'))
+      range.selectNodeContents(required(tools, 'a'))
       const selection = window.getSelection()
-      selection.removeAllRanges()
-      selection.addRange(range)
+      selection?.removeAllRanges()
+      selection?.addRange(range)
       status.textContent = t('Use Ctrl+C para copiar', 'Press Ctrl+C to copy')
     }
-    clearTimeout(button.timeout)
-    button.timeout = setTimeout(() => {
+    clearTimeout(copyTimers.get(button))
+    const timeout = window.setTimeout(() => {
       status.textContent = ''
       button.innerHTML = icon('copy', 15)
     }, 2100)
+    copyTimers.set(button, timeout)
   }
-  function showDialog(content, cls = '') {
+  function showDialog(content: string, cls = '') {
     modal.className = cls
     modal.innerHTML = `<button class="close" data-close aria-label="${t('Fechar', 'Close')}">${icon('close')}</button>${content}`
     if (!modal.open) modal.showModal()
     modal.scrollTop = 0
   }
-  function openProject(i) {
+  function openProject(i: number) {
     const p = projects[i]
     showDialog(
       `<div class="detail-body"><h2 id="dialog-title">${escapeText(p.name)}</h2>

@@ -1,25 +1,48 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import type { DesktopArt } from './wallpaper.ts'
+
+type Tint = T.Material | T.ColorRepresentation
+type Point = [number, number, number]
+
+interface Design {
+  width: number
+  height: number
+  center: number
+  radius: number
+  border: number
+  shell: Tint
+  rim: Tint
+  bezel?: Tint
+}
+
 const half = Math.PI / 2
-function group(parent, x = 0, y = 0, z = 0) {
+function group(parent: T.Object3D, x = 0, y = 0, z = 0) {
   const g = new T.Group()
   g.position.set(x, y, z)
   parent.add(g)
   return g
 }
-function finish(color, metalness = 0.17, roughness = 0.46) {
+function finish(color: T.ColorRepresentation, metalness = 0.17, roughness = 0.46) {
   return new T.MeshStandardMaterial({ color, roughness, metalness })
 }
 const steel = finish('#78869b', 0.62, 0.29),
   ink = finish('#171d2d', 0.15, 0.46),
   black = finish('#070c19', 0.18, 0.28)
-function mesh(parent, geo, x, y, z, tint) {
-  const m = new T.Mesh(geo, tint.isMaterial ? tint : finish(tint))
+function mesh(
+  parent: T.Object3D,
+  geo: T.BufferGeometry,
+  x: number,
+  y: number,
+  z: number,
+  tint: Tint
+) {
+  const m = new T.Mesh(geo, tint instanceof T.Material ? tint : finish(tint))
   m.position.set(x, y, z)
   parent.add(m)
   return m
 }
-function outline(w, h, r) {
+function outline(w: number, h: number, r: number) {
   const s = new T.Shape(),
     x = w / 2,
     y = h / 2
@@ -35,7 +58,18 @@ function outline(w, h, r) {
   return s
 }
 // Front faces are in XY. A horizontal plate keeps its rounded silhouette even when thin.
-function plate(root, w, h, d, x, y, z, tint, r = 0.1, flat = false) {
+function plate(
+  root: T.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  tint: Tint,
+  r = 0.1,
+  flat = false
+) {
   const b = Math.min(d * 0.33, 0.028, r * 0.44)
   const geo = new T.ExtrudeGeometry(outline(w - b * 2, h - b * 2, r - b), {
     depth: d - b * 2,
@@ -49,7 +83,17 @@ function plate(root, w, h, d, x, y, z, tint, r = 0.1, flat = false) {
   if (flat) m.rotation.x = -half
   return m
 }
-function box(root, w, h, d, x, y, z, tint, r = 0) {
+function box(
+  root: T.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  tint: Tint,
+  r = 0
+) {
   return mesh(
     root,
     r ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d),
@@ -59,23 +103,41 @@ function box(root, w, h, d, x, y, z, tint, r = 0) {
     tint
   )
 }
-function disc(root, r, h, x, y, z, tint, axis = 'z') {
+function disc(
+  root: T.Object3D,
+  r: number,
+  h: number,
+  x: number,
+  y: number,
+  z: number,
+  tint: Tint,
+  axis = 'z'
+) {
   const m = mesh(root, new T.CylinderGeometry(r, r, h, 32), x, y, z, tint)
   if (axis === 'z') m.rotation.x = half
   if (axis === 'x') m.rotation.z = half
   return m
 }
-function wire(root, coords, width, tint) {
+function wire(root: T.Object3D, coords: Point[], width: number, tint: Tint) {
   const path = new T.CatmullRomCurve3(coords.map((p) => new T.Vector3(...p)))
   return mesh(root, new T.TubeGeometry(path, 48, width, 9), 0, 0, 0, tint)
 }
-function texture(canvas) {
+function texture(canvas: HTMLCanvasElement) {
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   return map
 }
-function sticker(root, canvas, w, h, x, y, z, flat = false) {
+function sticker(
+  root: T.Object3D,
+  canvas: HTMLCanvasElement,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  z: number,
+  flat = false
+) {
   const m = mesh(
     root,
     new T.PlaneGeometry(w, h),
@@ -87,14 +149,28 @@ function sticker(root, canvas, w, h, x, y, z, flat = false) {
   if (flat) m.rotation.x = -half
   return m
 }
-function screen(root, w, h, x, y, z, r, art) {
+function screen(
+  root: T.Object3D,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  art: DesktopArt
+) {
   const geo = new T.ShapeGeometry(outline(w, h, r), 12)
   const uv = geo.attributes.uv
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w + 0.5, uv.getY(i) / h + 0.5)
   const image = art.screen
   const map = texture(image.canvas)
-  const glass = mesh(root, geo, x, y, z, new T.MeshBasicMaterial({ map }))
-  glass.userData.targets = image.targets.map(({ hover, ...target }) => ({
+  const glass = new T.Mesh(geo, new T.MeshBasicMaterial({ map }))
+  glass.position.set(x, y, z)
+  root.add(glass)
+  geo.computeBoundingBox()
+  const screenBounds = geo.boundingBox
+  if (!screenBounds) throw new Error('Missing screen bounds')
+  const targets = image.targets.map(({ hover, ...target }) => ({
     ...target,
     map: texture(hover),
   }))
@@ -118,15 +194,25 @@ function screen(root, w, h, x, y, z, r, art) {
         '#include <project_vertex>\nviewPos = -mvPosition.xyz;'
       )
   }
-  return glass
+  return { glass, map, targets, screenBounds }
 }
-function paint(w, h) {
+function paint(w: number, h: number) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  return canvas.getContext('2d')
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas 2D unavailable')
+  return context
 }
-function badge(root, initials, x, y, z, w, col) {
+function badge(
+  root: T.Object3D,
+  initials: string,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  col: string
+) {
   const c = paint(400, 240)
   c.fillStyle = col
   c.font = 'italic 1000 206px Arial'
@@ -134,7 +220,15 @@ function badge(root, initials, x, y, z, w, col) {
   c.fillText(initials, 200, 194, 384)
   return sticker(root, c.canvas, w, 0.6 * w, x, y, z)
 }
-function shadow(root, w, d, x, y, z, alpha = 0.4) {
+function shadow(
+  root: T.Object3D,
+  w: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  alpha = 0.4
+) {
   const c = paint(192, 192)
   const fade = c.createRadialGradient(96, 96, 0, 96, 96, 96)
   for (const [p, a] of [
@@ -159,7 +253,7 @@ const rows = [
   ['shift', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', 'shift'],
   ['ctrl', 'fn', 'alt', '◆', '', '◆', 'alt', '◀', '▼', '▶'],
 ]
-function keys(root, width, depth, x, y, z) {
+function keys(root: T.Object3D, width: number, depth: number, x: number, y: number, z: number) {
   const g = group(root, x, y, z)
   const height = 0.08
   const [regular, edge, special, legend] = ['#ecedf1', '#d6dbe5', '#3355eb', '#45516a']
@@ -183,13 +277,17 @@ function keys(root, width, depth, x, y, z) {
   )
   const matrix = new T.Matrix4()
   let index = 0
+  const keyWidths: Record<string, number> = {
+    enter: 2.05,
+    esc: 1.42,
+    tab: 1.52,
+    shift: 2.08,
+    '←': 1.72,
+    '': 5.85,
+    caps: 1.68,
+  }
   rows.forEach((row, j) => {
-    const weights = row.map(
-      (label) =>
-        ({ enter: 2.05, esc: 1.42, tab: 1.52, shift: 2.08, '←': 1.72, '': 5.85, caps: 1.68 })[
-          label
-        ] || 1
-    )
+    const weights = row.map((label) => keyWidths[label] ?? 1)
     const step = width / weights.reduce((a, b) => a + b)
     let start = -width / 2
     row.forEach((label, i) => {
@@ -217,8 +315,17 @@ function keys(root, width, depth, x, y, z) {
 }
 
 const bright = finish('#f1f5ff', 0.86, 0.18)
-const light = (color) => new T.MeshBasicMaterial({ color })
-function contact(parent, w, h, x, z, opacity = 0.56, blur = 0.16, y = 0.003) {
+const light = (color: T.ColorRepresentation) => new T.MeshBasicMaterial({ color })
+function contact(
+  parent: T.Object3D,
+  w: number,
+  h: number,
+  x: number,
+  z: number,
+  opacity = 0.56,
+  blur = 0.16,
+  y = 0.003
+) {
   const unit = 112,
     margin = blur * 2.6
   const c = paint(Math.ceil((w + 2 * margin) * unit), Math.ceil((h + 2 * margin) * unit))
@@ -232,7 +339,7 @@ function contact(parent, w, h, x, z, opacity = 0.56, blur = 0.16, y = 0.003) {
   return decal
 }
 
-function camera(parent, y, z) {
+function camera(parent: T.Object3D, y: number, z: number) {
   disc(parent, 0.04, 0.006, 0, y, z, black)
   disc(parent, 0.024, 0.009, 0, y, z, steel)
   disc(parent, 0.018, 0.012, 0, y, z, light('#121931'))
@@ -240,12 +347,12 @@ function camera(parent, y, z) {
   disc(parent, 0.008, 0.009, 0.088, y, z, light('#7bfecc'))
 }
 // A palm shell with the high point behind the wheel, a waist and a separate bottom rim.
-function mouse(parent, x, z, accent) {
+function mouse(parent: T.Object3D, x: number, z: number, accent: Tint) {
   const shell = group(parent, x, 0, z)
   shell.rotation.y = -0.165
   shadow(shell, 1.09, 1.64, 0, 0.003, 0, 0.63)
   const points = []
-  function profile(t, level) {
+  function profile(t: number, level: number): Point {
     const angle = t * Math.PI * 2,
       depth = Math.cos(angle)
     const radius = 0.994 - 0.026 * Math.cos(3 * angle)
@@ -282,16 +389,16 @@ function mouse(parent, x, z, accent) {
 
 const frost = finish('#d3e0ef', 0.58, 0.28)
 function display(
-  parent,
-  art,
-  { width: w, height: h, shell, rim, radius: r, border: b, bezel = black }
+  parent: T.Object3D,
+  art: DesktopArt,
+  { width: w, height: h, shell, rim, radius: r, border: b, bezel = black }: Design
 ) {
   const depth = 0.164
   // The optical surface is at z=.06, independent of how deep the rear cover is.
   plate(parent, w, h, depth, 0, 0, 0.024 - depth / 2, shell, r)
   plate(parent, w - 0.012, h - 0.012, 0.012, 0, 0, 0.026, rim, r - 0.005)
   plate(parent, w - 0.034, h - 0.034, 0.032, 0, 0, 0.043, bezel, r - 0.012)
-  const glass = screen(
+  const panel = screen(
     parent,
     w - 2 * b,
     h - 2 * b,
@@ -313,10 +420,10 @@ function display(
     }
   }
   badge(back, art.initials, 0, 0, 0, w * 0.088, '#70849c')
-  return glass
+  return panel
 }
 
-function accessories(root, { shell }) {
+function accessories(root: T.Object3D, { shell }: Design) {
   const w = 3.52,
     d = w * 0.349
   const frame = group(root, -0.383, 0, 1.771)
@@ -332,7 +439,7 @@ function accessories(root, { shell }) {
   return keyboard
 }
 
-function monitor(root, art, design) {
+function monitor(root: T.Object3D, art: DesktopArt, design: Design) {
   shadow(root, 7.94, 3.98, 0, 0.001, -0.192, 0.22)
   const { width: w, height: h, shell } = design
   // The hinge axis passes through the support rather than through the glass.
@@ -340,21 +447,21 @@ function monitor(root, art, design) {
   const panel = group(axis, 0, 0, 0.315)
   disc(panel, 0.222, 0.227, 0, 0, -0.251, shell)
   disc(axis, 0.129, 0.694, 0, 0, 0, design.rim, 'x')
-  const glass = display(panel, art, design)
+  const displayParts = display(panel, art, design)
   disc(panel, 0.011, 0.008, w * 0.44, -h / 2 + design.border * 0.53, 0.06, light('#8befcc'))
   const keyboard = accessories(root, design)
   return {
-    glass,
+    ...displayParts,
     keyboard,
     angle: -0.445,
     elevation: 0.318,
-    pose(f) {
+    pose(f: number) {
       axis.rotation.x = -0.073 - 0.29 * f
     },
   }
 }
 
-export function buildMonitor(root, art) {
+export function buildMonitor(root: T.Object3D, art: DesktopArt) {
   const center = 2.713
   // One flat rectangular foot and a thin, solid aluminium blade.
   contact(root, 2.11, 1.568, 0, -0.421, 0.57, 0.102)

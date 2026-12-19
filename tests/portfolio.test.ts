@@ -1,9 +1,10 @@
+import type { PortfolioData } from '../src/data.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import data from '../portfolio.json' with { type: 'json' }
-import { createProfile, projectList, resources } from '../src/model.js'
-import { validate } from '../scripts/validate.js'
-import { metadata } from '../src/metadata.js'
+import { data } from './portfolio-data.ts'
+import { createProfile, projectList, resources } from '../src/model.ts'
+import { validate } from '../scripts/validate.ts'
+import { metadata } from '../src/metadata.ts'
 
 test('A URL pública precisa ser uma base HTTPS sem consulta ou fragmento', () => {
   for (const siteUrl of [
@@ -34,7 +35,7 @@ test('A identidade, o idioma e os dados de SEO vêm do mesmo perfil', () => {
 
 test('O conteúdo publicado é válido em ambos os idiomas', () => {
   validate(data)
-  for (const lang of ['pt', 'en']) {
+  for (const lang of ['pt', 'en'] as const) {
     const profile = createProfile(data, lang)
     assert.equal(profile.projects.length, data.projects.length)
     assert.equal(profile.jobs.length, data.experience.flatMap((e) => e.positions).length)
@@ -76,7 +77,11 @@ test('Um novo cargo alimenta o perfil e a resposta da API sem depender da ordem 
   assert.equal(pt.jobs[0].when, 'Fev 2031 – presente')
   assert.equal(en.jobs[0].when, 'Feb 2031 – present')
   const api = resources(en, (_, eng) => eng, {})
-  const response = api.entries.find((e) => e.path === '/v1/profile').value
+  const entry = api.sections.find((e) => e.id === 'perfil')
+  assert(entry)
+  assert.equal(entry.path, '/v1/profile')
+  assert.deepEqual(api.entries.find((item) => item.path === '/v1/profile'), entry)
+  const response = entry.value
   assert.equal(response.email, changed.contact.email)
   assert.equal(response.name, changed.profile.name)
   assert.equal(response.company, 'Exemplo')
@@ -86,7 +91,7 @@ test('Um novo cargo alimenta o perfil e a resposta da API sem depender da ordem 
 
 test('Um projeto no JSON gera filtro, rota, repositório e conteúdo bilíngue', () => {
   const changed = structuredClone(data)
-  const project = {
+  const project: PortfolioData['projects'][number] = {
     id: 'example-new',
     name: 'New',
     kind: 'library',
@@ -96,18 +101,62 @@ test('Um projeto no JSON gera filtro, rota, repositório e conteúdo bilíngue',
   }
   changed.projects.push(project)
   validate(changed)
-  for (const lang of ['pt', 'en']) {
+  for (const lang of ['pt', 'en'] as const) {
     const profile = createProfile(changed, lang)
     assert(profile.technologies.includes('NewTech'))
     const list = projectList(profile.projects, 'NewTech')
     assert.equal(list.length, 1)
     const { repos } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})
     const repo = repos.find((r) => r.path === list[0].path)
+    assert(repo)
     assert.equal(repo.label, project.name)
     assert.equal(repo.description, project.description[lang])
     assert.equal(repo.value.source, changed.contact.github.replace(/\/$/, '') + '/' + project.id)
     assert.equal(repo.value.summary, project.summary[lang])
   }
+})
+
+test('A API mantém as rotas de perfil e projetos quando a lista de projetos está vazia', () => {
+  const empty = { ...data, projects: [] }
+  validate(empty)
+  const profile = createProfile(empty, 'pt')
+  const { entries, repos } = resources(profile, (pt) => pt, {})
+  assert.deepEqual(profile.technologies, [])
+  assert.deepEqual(repos, [])
+  assert.deepEqual(entries.find((item) => item.path === '/v1/projects')?.value, [])
+  assert(entries.some((item) => item.path === '/v1/profile'))
+})
+
+test('Ícone e código de credencial podem ser omitidos, nulos ou vazios', () => {
+  const title = { pt: 'Exemplo', en: 'Example' }
+  const project = {
+    id: 'example',
+    name: 'Example',
+    kind: 'app',
+    summary: title,
+    description: title,
+    tech: ['TS'],
+  }
+  const course = { title, issuer: 'School', issuedAt: '2025-01' }
+  for (const value of [undefined, null, '']) {
+    const input = {
+      ...data,
+      projects: [value === undefined ? project : { ...project, icon: value }],
+      certificates: [value === undefined ? course : { ...course, id: value }],
+    }
+    validate(input)
+    const profile = createProfile(input, 'pt')
+    const { repos, sections } = resources(profile, (pt) => pt, {})
+    assert.equal(profile.projects[0].icon, 'box')
+    assert.equal(repos[0].glyph, 'box')
+    const certificates = sections.find((item) => item.id === 'certificados')
+    assert.deepEqual(certificates?.value, [{ ...course, title: title.pt }])
+  }
+  assert.throws(() => validate({ ...data, projects: [{ ...project, icon: 12 }] }), /projects\[0\]\.icon/)
+  assert.throws(
+    () => validate({ ...data, certificates: [{ ...course, id: 12 }] }),
+    /certificates\[0\]\.id/
+  )
 })
 
 test('A data e o título do certificado são localizados', () => {
@@ -134,6 +183,7 @@ test('A API mantém issuedAt no formato AAAA-MM, em ordem decrescente', () => {
   const profile = createProfile(changed, 'en')
   const { sections } = resources(profile, (_, en) => en, {})
   const certificates = sections.find((entry) => entry.path === '/v1/certificates')
+  assert(certificates)
   assert.deepEqual(certificates.value, [
     { title: 'Course', issuer: 'School', issuedAt: '2025-01' },
     { title: 'Course', issuer: 'School', issuedAt: '2023-06' },
@@ -149,13 +199,13 @@ test('Conteúdo incompleto, link inseguro e rota duplicada impedem a publicaçã
       id: 'new',
       name: 'Test',
       kind: 'app',
-      summary: { pt: 'Teste' },
+      summary: { pt: 'Teste', en: 'Test' },
       description: { pt: 'Texto', en: 'Text' },
       tech: ['Tool'],
     },
   ]
-  assert.throws(() => validate(changed), /summary\.en/)
-  changed.projects[0].summary.en = 'Test'
+  const incomplete = { ...changed.projects[0], summary: { pt: 'Teste' } }
+  assert.throws(() => validate({ ...changed, projects: [incomplete] }), /summary\.en/)
   changed.projects.push(changed.projects[0])
   assert.throws(() => validate(changed), /\.id/)
   changed.projects = []
@@ -164,17 +214,20 @@ test('Conteúdo incompleto, link inseguro e rota duplicada impedem a publicaçã
 })
 
 test('Os atalhos do portfólio apontam para os dados do perfil nos dois idiomas', () => {
-  for (const lang of ['pt', 'en']) {
+  for (const lang of ['pt', 'en'] as const) {
     const profile = createProfile(data, lang)
     const { sections } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})
-    const route = (id) => sections.find((section) => section.id === id)
-    assert.equal(route('perfil').path, '/v1/profile')
-    assert.equal(route('perfil').value.name, profile.name)
-    assert.equal(route('projetos').path, '/v1/projects')
-    assert.deepEqual(route('projetos').value, projectList(profile.projects))
-    assert.equal(route('experiencia').path, '/v1/experience')
+    const about = sections.find((section) => section.id === 'perfil')
+    const projects = sections.find((section) => section.id === 'projetos')
+    const experience = sections.find((section) => section.id === 'experiencia')
+    assert(about && projects && experience)
+    assert.equal(about.path, '/v1/profile')
+    assert.equal(about.value.name, profile.name)
+    assert.equal(projects.path, '/v1/projects')
+    assert.deepEqual(projects.value, projectList(profile.projects))
+    assert.equal(experience.path, '/v1/experience')
     assert.deepEqual(
-      route('experiencia').value.map((job) => job.work),
+      experience.value.map((job) => job.work),
       profile.jobs.map((job) => job.description)
     )
   }
@@ -186,7 +239,7 @@ test('Sem vínculo ativo, a apresentação e a API não atribuem um empregador a
     for (const job of company.positions) if (job.end === null) job.end = job.start
   }
   validate(changed)
-  for (const lang of ['pt', 'en']) {
+  for (const lang of ['pt', 'en'] as const) {
     const profile = createProfile(changed, lang)
     assert.equal(profile.company, null)
     assert.equal(profile.about, changed.profile.about[lang])
@@ -196,6 +249,7 @@ test('Sem vínculo ativo, a apresentação e a API não atribuem um empregador a
     assert.ok(!profile.intro.includes('null'))
     const { sections } = resources(profile, (pt, en) => (lang === 'pt' ? pt : en), {})
     const api = sections.find((entry) => entry.id === 'perfil')
+    assert(api)
     assert.equal(api.value.company, null)
     assert.equal(api.description, profile.intro)
     assert.deepEqual(profile.stack, profile.jobs[0].tech)
@@ -203,14 +257,14 @@ test('Sem vínculo ativo, a apresentação e a API não atribuem um empregador a
 })
 
 test('A validação rejeita meses de tipo incorreto antes de ordenar os dados', () => {
-  const changed = structuredClone(data)
-  changed.certificates = [
+  const certificates = [
     { title: { pt: 'Curso', en: 'Course' }, issuer: 'School', issuedAt: ['2025-01'] },
   ]
-  assert.throws(() => validate(changed), /certificates\[0\]\.issuedAt/)
-  changed.certificates = []
-  changed.experience[0].positions[0].start = ['2020-01']
-  assert.throws(() => validate(changed), /positions\[0\]\.start/)
+  assert.throws(() => validate({ ...data, certificates }), /certificates\[0\]\.issuedAt/)
+  const employer = data.experience[0]
+  const positions = [{ ...employer.positions[0], start: ['2020-01'] }]
+  const experience = [{ ...employer, positions }]
+  assert.throws(() => validate({ ...data, experience }), /positions\[0\]\.start/)
 })
 
 test('Os campos traduzidos só aceitam marcadores conhecidos e completos', () => {

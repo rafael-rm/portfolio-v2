@@ -1,11 +1,13 @@
-function normalize(text) {
+import type { UI } from '../components/ui.ts'
+import { required } from '../dom.ts'
+function normalize(text: string) {
   return text
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
 }
 
-export function setupSearch(ui, navigate) {
+export function setupSearch(ui: UI, navigate: (id: string) => void) {
   const {
     root,
     modal,
@@ -34,11 +36,11 @@ export function setupSearch(ui, navigate) {
       <div id="matches" role="listbox" aria-label="${t('Resultados', 'Results')}"></div>`,
       'api-search'
     )
-    const term = modal.querySelector('input')
-    const list = modal.querySelector('#matches')
-    const status = modal.querySelector('[role=status]')
+    const term = required(modal, 'input')
+    const list = required(modal, '#matches')
+    const status = required(modal, '[role=status]')
     let selected = 0
-    function highlight(index) {
+    function highlight(index: number) {
       const options = list.children
       if (!options.length) {
         term.removeAttribute('aria-activedescendant')
@@ -72,18 +74,20 @@ export function setupSearch(ui, navigate) {
       status.classList.toggle('visually-hidden', count > 0)
       highlight(0)
     }
-    function choose(option) {
-      if (!option) return
+    function choose(option: Element | null) {
+      if (!(option instanceof HTMLElement) || !option.dataset.target) return
       modal.close()
       navigate(option.dataset.target)
     }
-    list.onclick = (e) => choose(e.target.closest('[role=option]'))
+    list.onclick = (e) => {
+      if (e.target instanceof Element) choose(e.target.closest('[role=option]'))
+    }
     term.oninput = update
     term.onkeydown = (e) => {
       if (e.isComposing) return
       if (e.key === 'Enter') {
         e.preventDefault()
-        choose(list.children[selected])
+        choose(list.children.item(selected))
       } else if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
         e.preventDefault()
         highlight(selected + (e.key === 'ArrowUp' ? -1 : 1))
@@ -92,7 +96,9 @@ export function setupSearch(ui, navigate) {
     term.focus()
     update()
   }
-  root.querySelectorAll('[data-search]').forEach((button) => (button.onclick = search))
+  root
+    .querySelectorAll<HTMLButtonElement>('[data-search]')
+    .forEach((button) => (button.onclick = search))
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()

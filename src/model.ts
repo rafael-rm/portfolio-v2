@@ -1,10 +1,23 @@
-export const profileTokens = ['company', 'role', 'stack']
+import type { Language, Localized, PortfolioData, Translate } from './data.ts'
 
-export function createProfile(data, language) {
+export type Profile = ReturnType<typeof createProfile>
+export type Job = Profile['jobs'][number]
+export type Project = Profile['projects'][number]
+export type Catalog = ReturnType<typeof resources>
+export type Resource = Catalog['entries'][number]
+export type SectionId = Catalog['sections'][number]['id']
+
+export const profileTokens = ['company', 'role', 'stack'] as const
+
+function isProfileToken(key: string): key is (typeof profileTokens)[number] {
+  return profileTokens.some((token) => token === key)
+}
+
+export function createProfile(data: PortfolioData, language: Language) {
   const { profile, contact, experience } = data
   const locale = language === 'pt' ? 'pt-BR' : 'en'
   const month = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' })
-  function date(value) {
+  function date(value: string | null) {
     if (!value) return language === 'pt' ? 'presente' : 'present'
     const text = month.format(new Date(value + '-01T00:00:00Z')).replace('.', '')
     return text[0].toUpperCase() + text.slice(1) + ' ' + value.slice(0, 4)
@@ -31,12 +44,13 @@ export function createProfile(data, language) {
     role: latest.role[language],
     stack: new Intl.ListFormat(locale).format(latest.tech.slice(0, 2)),
   }
-  const translate = (field) =>
-    field[language].replace(/\{([^{}]+)\}/g, (token, key) =>
-      profileTokens.includes(key) ? (values[key] ?? '') : token
+  const translate = (field: Localized) =>
+    field[language].replace(/\{([^{}]+)\}/g, (token, key: string) =>
+      isProfileToken(key) ? (values[key] ?? '') : token
     )
   const projects = data.projects.map((project) => ({
     ...project,
+    icon: project.icon || 'box',
     summary: project.summary[language],
     description: project.description[language],
     url: project.url || contact.github.replace(/\/$/, '') + '/' + project.id,
@@ -59,7 +73,10 @@ export function createProfile(data, language) {
     role: values.role,
     company,
     intro: translate(current ? profile.intro : profile.introWithoutCompany),
-    about: [profile.about, current?.about].filter(Boolean).map(translate).join(' '),
+    about: [profile.about, current?.about]
+      .filter((part) => part !== undefined)
+      .map(translate)
+      .join(' '),
     focus: translate(profile.focus),
     stack: latest.tech,
     contact,
@@ -72,7 +89,7 @@ export function createProfile(data, language) {
   }
 }
 
-export function projectList(projects, tech = '') {
+export function projectList(projects: Project[], tech = '') {
   return projects
     .filter((p) => !tech || p.tech.includes(tech))
     .map((p) => ({
@@ -82,7 +99,7 @@ export function projectList(projects, tech = '') {
     }))
 }
 
-export function resources(profile, t, labels) {
+export function resources(profile: Profile, t: Translate, labels: Record<string, string>) {
   const {
     name,
     role,
@@ -97,7 +114,15 @@ export function resources(profile, t, labels) {
     jobs,
     certificates,
   } = profile
-  const resource = (id, path, glyph, description, value, label = labels[id], heading = label) => ({
+  const resource = <Id extends string, Value>(
+    id: Id,
+    path: string,
+    glyph: string,
+    description: string,
+    value: Value,
+    label = labels[id] ?? id,
+    heading = label
+  ) => ({
     id,
     path: '/v1/' + path,
     glyph,
@@ -180,7 +205,7 @@ export function resources(profile, t, labels) {
     resource(
       p.id,
       'projects/' + p.id,
-      p.icon || 'box',
+      p.icon,
       p.description,
       {
         name: p.name,

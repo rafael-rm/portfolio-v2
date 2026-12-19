@@ -1,5 +1,7 @@
-import { wallpaper } from '../computer/wallpaper.js'
-export function terminal(ui) {
+import type { UI } from '../components/ui.ts'
+import { required } from '../dom.ts'
+import { wallpaper } from '../computer/wallpaper.ts'
+export function terminal(ui: UI) {
   const {
     root,
     t,
@@ -46,8 +48,16 @@ export function terminal(ui) {
     help: t('Todos os comandos', 'All commands'),
   }
   const prompt = `<b class="user">${user}<span>@</span>dev</b> <b class="cwd">~</b> <b class="sign">❯</b>`
-  const shortcuts = ['projects', 'experience', 'stack', 'certificates', 'contact', 'api', 'help']
-  const shortcut = (command, label = command) =>
+  const shortcuts: (keyof typeof commands)[] = [
+    'projects',
+    'experience',
+    'stack',
+    'certificates',
+    'contact',
+    'api',
+    'help',
+  ]
+  const shortcut = (command: string, label = command) =>
     `<button data-command="${command}">${label}</button>`
   const expand = t('Expandir terminal', 'Expand terminal')
   const bar = embedded
@@ -77,7 +87,7 @@ export function terminal(ui) {
   </section>
  </main>`
   if (!embedded) {
-    const clock = root.querySelector('time')
+    const clock = required(root, 'time')
     const now = () =>
       (clock.textContent = new Date().toLocaleTimeString(t('pt-BR', 'en'), {
         hour: '2-digit',
@@ -95,11 +105,11 @@ export function terminal(ui) {
       console.warn('Wallpaper unavailable', error)
     }
   }
-  const shell = root.querySelector('.console')
-  const output = root.querySelector('.output')
-  const field = root.querySelector('input')
-  const expandButton = root.querySelector('.expand')
-  const history = []
+  const shell = required(root, '.console')
+  const output = required(root, '.output')
+  const field = required(root, 'input')
+  const expandButton = root.querySelector<HTMLButtonElement>('.expand')
+  const history: string[] = []
   let cursor = 0,
     draft = ''
   const logo =
@@ -122,7 +132,7 @@ export function terminal(ui) {
    <p><span>${t('foco', 'focus')}</span> ${escapeText(focus)}</p>
    <div>${socials()}${link('mailto:' + email, t('E-mail', 'Email'))}</div></div>
   </div><p class="tip">${t('Experimente', 'Try')} ${shortcut('projects')} ${t('ou use', 'or use')} ${shortcut('help')} ${t('para ver os comandos.', 'for a list of commands.')}</p>`
-  function response(command, args) {
+  function response(command: string, args: string) {
     switch (command) {
       case 'whoami':
         return about()
@@ -168,7 +178,7 @@ export function terminal(ui) {
         return t('Comando desconhecido. Digite ', 'Unknown command. Type ') + shortcut('help') + '.'
     }
   }
-  function execute(input) {
+  function execute(input: string) {
     const line = input.trim()
     if (!line) return
     const [cmd, ...args] = line.toLowerCase().split(/\s+/)
@@ -183,24 +193,25 @@ export function terminal(ui) {
     const item = document.createElement('section')
     item.innerHTML = `<div class="echo">${prompt} ${escapeText(line)}</div>${response(cmd, args.join(' '))}`
     output.append(item)
-    if (output.childElementCount > 32) output.firstElementChild.remove()
+    if (output.childElementCount > 32) output.firstElementChild?.remove()
     output.scrollTop = item.offsetTop - 12
   }
-  root.querySelector('form').onsubmit = (e) => {
+  required(root, 'form').onsubmit = (e) => {
     e.preventDefault()
     execute(field.value)
   }
   root.addEventListener('click', (e) => {
-    const button = e.target.closest('[data-command]')
-    if (button) {
+    if (!(e.target instanceof Element)) return
+    const button = e.target.closest<HTMLButtonElement>('[data-command]')
+    if (button?.dataset.command) {
       execute(button.dataset.command)
       if (matchMedia('(pointer:fine)').matches) field.focus({ preventScroll: true })
-    } else if (e.target === output && !getSelection().toString()) field.focus()
+    } else if (e.target === output && !getSelection()?.toString()) field.focus()
   })
   if (expandButton)
     expandButton.onclick = () => {
       const expanded = shell.classList.toggle('wide')
-      expandButton.setAttribute('aria-pressed', expanded)
+      expandButton.setAttribute('aria-pressed', String(expanded))
       expandButton.title = expanded ? t('Restaurar', 'Restore') : expand
       expandButton.setAttribute('aria-label', expandButton.title)
     }

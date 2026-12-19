@@ -39,7 +39,7 @@ npm ci
 npm run dev
 ```
 
-Use `npm run build` para gerar o site ou `npm run test:all` para executar a suíte completa.
+Use `npm run typecheck` para verificar os tipos do TypeScript. O comando `npm run build` verifica os tipos e gera o site. O `npm run test:all` também executa os testes unitários e de navegador.
 
 ---
 

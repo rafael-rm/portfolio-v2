@@ -1,30 +1,46 @@
-import { createContext } from './context.js'
-import { metadata } from './metadata.js'
-import { createUI } from './components/ui.js'
-import { mountPortfolio, renderPortfolio } from './components/portfolio.js'
-import { connectApp, desktop } from './computer/desktop.js'
-import { desktopArt, screenAction } from './computer/wallpaper.js'
+import type { Scene } from './computer/scene.ts'
+import { required } from './dom.ts'
+import { createContext, type App, type Context, type DesktopAction } from './context.ts'
+import { metadata } from './metadata.ts'
+import { createUI, type UI } from './components/ui.ts'
+import { mountPortfolio, renderPortfolio } from './components/portfolio.ts'
+import { connectApp, desktop } from './computer/desktop.ts'
+import {
+  desktopArt,
+  screenAction,
+  type DesktopArt,
+  type Screen,
+  type Shortcut,
+} from './computer/wallpaper.ts'
 import './styles/base.css'
 import './styles/api.css'
 import './styles/portfolio.css'
 import './styles/terminal.css'
 import './styles/desktop.css'
 
-function home(ui) {
+function home(ui: UI) {
   const { root, icon } = ui
   // Resolve both icons before language changes move the document between / and /en/.
-  for (const link of document.head.querySelectorAll('link[rel$="icon"][href^="."]')) {
+  for (const link of document.head.querySelectorAll<HTMLLinkElement>(
+    'link[rel$="icon"][href^="."]'
+  )) {
     link.setAttribute('href', link.href)
   }
   let night = ui.initialNight
-  let workspace, scene, updateScreen
-  let fallbackTargets = []
-  const artwork = new Map()
+  let workspace: ReturnType<typeof desktop> | undefined
+  let scene: Scene | null | undefined
+  let updateScreen: Scene['setScreen'] | undefined
+  let fallbackTargets: Shortcut[] = []
+  const artwork = new Map<boolean, ReturnType<typeof desktopArt>>()
   function getArt() {
-    if (!artwork.has(night)) artwork.set(night, desktopArt(ui, night))
-    return artwork.get(night).localize(ui)
+    let art = artwork.get(night)
+    if (!art) {
+      art = desktopArt(ui, night)
+      artwork.set(night, art)
+    }
+    return art.localize(ui)
   }
-  function openDesktop(rect, action, hash) {
+  function openDesktop(rect: DOMRect | null, action: DesktopAction, hash?: string) {
     if (canvas.hidden) return false
     try {
       workspace ??= desktop(ui, getArt)
@@ -37,27 +53,27 @@ function home(ui) {
       return false
     }
   }
-  const openRoute = (hash) => openDesktop(null, 'api', hash)
+  const openRoute = (hash: string) => openDesktop(null, 'api', hash)
   mountPortfolio(ui)
-  const figure = root.querySelector('.machine')
-  const canvas = figure.querySelector('canvas')
-  const btn = (q) => figure.querySelector(q)
+  const figure = required(root, '.machine')
+  const canvas = required(figure, 'canvas')
+  const btn = (selector: string) => required<HTMLButtonElement>(figure, selector)
   const mechanism = btn('[data-mechanism]')
 
-  function useLinks(error) {
+  function useLinks(error: unknown) {
     console.warn('Desktop graphics unavailable', error)
     updateScreen = undefined
-    canvas.hidden = btn('figcaption').hidden = true
+    canvas.hidden = required(figure, 'figcaption').hidden = true
     figure.classList.remove('no-gl')
     figure.classList.add('links-only')
-    btn('.app-links').hidden = false
-    for (const link of root.querySelectorAll('.route-link')) {
+    required(figure, '.app-links').hidden = false
+    for (const link of root.querySelectorAll<HTMLAnchorElement>('.route-link')) {
       link.removeAttribute('aria-haspopup')
       link.title = ui.labels.api
     }
   }
 
-  function applyTheme(theme) {
+  function applyTheme(theme: HTMLButtonElement) {
     const { t } = ui
     document.body.classList.toggle('night-mode', night)
     theme.title = night ? t('Modo claro', 'Light mode') : t('Modo escuro', 'Dark mode')
@@ -72,7 +88,7 @@ function home(ui) {
     }
   }
 
-  function translate(next) {
+  function translate(next: UI) {
     if (next.language !== ui.language) {
       workspace?.destroy()
       workspace = undefined
@@ -96,25 +112,25 @@ function home(ui) {
     )
     btn('[data-wake]').innerHTML = icon('pc', 18) + open
     mechanism.setAttribute('aria-label', t('Inclinar', 'Tilt'))
-    const theme = root.querySelector('[data-light]')
-    theme.onclick = toggleTheme
+    const theme = required<HTMLButtonElement>(root, '[data-light]')
+    theme.onclick = () => toggleTheme(theme)
     applyTheme(theme)
   }
   translate(ui)
 
-  function toggleTheme(event) {
+  function toggleTheme(theme: HTMLButtonElement) {
     night = !night
-    applyTheme(event.currentTarget)
+    applyTheme(theme)
     try {
       localStorage.setItem('camadas.theme', night ? 'dark' : 'light')
     } catch {}
   }
-  function setTilt(tilted) {
+  function setTilt(tilted: boolean) {
     mechanism.setAttribute('aria-pressed', String(tilted))
     scene?.setState(tilted)
   }
   mechanism.onclick = () => setTilt(mechanism.getAttribute('aria-pressed') !== 'true')
-  function activate(action) {
+  function activate(action: DesktopAction) {
     scene?.press()
     openDesktop(scene?.screenRect() || figure.getBoundingClientRect(), action)
   }
@@ -141,11 +157,11 @@ function home(ui) {
   requestAnimationFrame(() => setTimeout(loadScene, 0))
   async function loadScene() {
     if (canvas.hidden) return
-    const renderer = await import('./computer/scene.js').catch((error) => {
+    const renderer = await import('./computer/scene.ts').catch((error) => {
       console.warn('3D module unavailable', error)
     })
     if (canvas.hidden) return
-    let art
+    let art: DesktopArt | undefined
     try {
       art = getArt()
       scene = renderer?.makeScene(canvas, art, activate, ui.reduced)
@@ -160,7 +176,7 @@ function home(ui) {
     }
     mechanism.hidden = true
     figure.classList.add('no-gl')
-    canvas.setAttribute('aria-label', canvas.dataset.openLabel)
+    canvas.setAttribute('aria-label', canvas.dataset.openLabel ?? '')
     updateScreen = drawFallback
     try {
       drawFallback(art.screen)
@@ -168,7 +184,7 @@ function home(ui) {
       useLinks(error)
     }
   }
-  function drawFallback({ canvas: fallback, targets }) {
+  function drawFallback({ canvas: fallback, targets }: Screen) {
     fallbackTargets = targets
     canvas.width = fallback.width
     canvas.height = fallback.height
@@ -183,17 +199,18 @@ function home(ui) {
   return translate
 }
 
-function updateMetadata({ language, profile, view, labels }) {
+function updateMetadata({ language, profile, view, labels }: UI) {
   const { lang, title, url, tags, person } = metadata(profile, language)
   document.documentElement.lang = lang
-  const program = view === 'api' || view === 'terminal'
-  document.title = program ? profile.name + ' · ' + labels[view] : title
-  document.querySelector('link[rel=canonical]').href = url
+  document.title = view ? profile.name + ' · ' + labels[view] : title
+  required<HTMLLinkElement>(document, 'link[rel=canonical]').href = url
   for (const [name, content] of Object.entries(tags)) {
-    document.querySelector(`meta[name="${name}"],meta[property="${name}"]`).content = content
+    required<HTMLMetaElement>(document, `meta[name="${name}"],meta[property="${name}"]`).content =
+      content
   }
-  document.querySelector('script[type="application/ld+json"]').textContent = JSON.stringify(person)
-  if (program) document.querySelector('meta[name=robots]').content = 'noindex,follow'
+  required<HTMLScriptElement>(document, 'script[type="application/ld+json"]').textContent =
+    JSON.stringify(person)
+  if (view) required<HTMLMetaElement>(document, 'meta[name=robots]').content = 'noindex,follow'
 }
 
 async function start() {
@@ -203,7 +220,7 @@ async function start() {
   const isTerminal = view === 'terminal'
   document.body.className = isApi ? 'api' : isTerminal ? 'terminal' : 'camadas'
   updateMetadata(ui)
-  let translate
+  let translate: ((ui: UI) => void) | undefined
   if (isApi || isTerminal) {
     connectApp(ui)
     const loading = ui.t('Carregando', 'Loading') + ' ' + ui.labels[view] + '…'
@@ -211,11 +228,11 @@ async function start() {
       ${ui.icon(isApi ? 'code' : 'terminal')}<span role="status">${loading}</span>
     </h1></main>`
     try {
-      if (isApi) (await import('./eggs/api.js')).api(ui)
-      else (await import('./eggs/terminal.js')).terminal(ui)
+      if (isApi) (await import('./eggs/api.ts')).api(ui)
+      else (await import('./eggs/terminal.ts')).terminal(ui)
     } catch (error) {
       console.warn('Application unavailable', error)
-      showAppError(ui)
+      showAppError(ui, view)
       return
     }
   } else {
@@ -223,18 +240,19 @@ async function start() {
     window.addEventListener('popstate', () => switchLanguage(ui.fromHistory()))
   }
 
-  function switchLanguage(context) {
-    if (!context) return
+  function switchLanguage(context: Context | void) {
+    if (!context || !translate) return
     const focused = document.activeElement?.matches('[data-lang]')
     if (modal.open) modal.close()
     ui = createUI(context)
     updateMetadata(ui)
     translate(ui)
-    if (focused) root.querySelector('[data-lang]').focus({ preventScroll: true })
+    if (focused) required(root, '[data-lang]').focus({ preventScroll: true })
   }
 
   document.addEventListener('click', (event) => {
-    const el = event.target.closest('button,a')
+    if (!(event.target instanceof Element)) return
+    const el = event.target.closest<HTMLElement>('button,a')
     if (!el) return
     const data = el.dataset
     if ('lang' in data) return switchLanguage(ui.changeLanguage())
@@ -242,7 +260,7 @@ async function start() {
     if ('project' in data) openProject(Number(data.project))
     if ('menu' in data)
       showDialog(
-        `<h2 id="dialog-title">${labels.menu}</h2>${root.querySelector('nav').outerHTML}${socials()}`,
+        `<h2 id="dialog-title">${labels.menu}</h2>${required(root, 'nav').outerHTML}${socials()}`,
         'mobile-menu'
       )
     if ('email' in data) copyAddress(el)
@@ -269,16 +287,15 @@ async function start() {
   }
 }
 
-function showAppError({ root, t, embedded, returnLink, labels, view }) {
+function showAppError({ root, t, embedded, returnLink, labels }: UI, view: App) {
   root.innerHTML = `<main class="app-error">
     <h1>${labels[view]}</h1>
     <p role="alert">${t('Não foi possível carregar o programa.', 'The app could not be loaded.')}</p>
     <button class="action" data-retry>${t('Tentar novamente', 'Try again')}</button>
     ${embedded ? `<button data-back>${t('Voltar', 'Back')}</button>` : returnLink()}
   </main>`
-  root.querySelector('[data-retry]').onclick = () => location.reload()
-  if (embedded)
-    root.querySelector('[data-back]').onclick = () => parent.postMessage('minimize', '*')
+  required(root, '[data-retry]').onclick = () => location.reload()
+  if (embedded) required(root, '[data-back]').onclick = () => parent.postMessage('minimize', '*')
 }
 
 start()

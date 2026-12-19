@@ -1,19 +1,43 @@
-import data from '../portfolio.json'
-import { createProfile, resources } from './model.js'
+import data from '../portfolio.json' with { type: 'json' }
+import type { Language, PortfolioData, Translate } from './data.ts'
+import { required } from './dom.ts'
+import { createProfile, resources, type Profile, type Catalog, type SectionId } from './model.ts'
 
-export function createContext(win) {
+export const apps = ['api', 'terminal'] as const
+export type App = (typeof apps)[number]
+export type DesktopAction = App | 'desk'
+export interface Context {
+  root: HTMLElement
+  modal: HTMLDialogElement
+  profile: Profile
+  catalog: Catalog
+  language: Language
+  t: Translate
+  labels: Record<SectionId | App | 'menu', string>
+  view: App | null
+  embedded: boolean
+  reduced: MediaQueryList
+  initialNight: boolean
+  initialFilter: string
+  viewURL(view?: App): string
+  changeLanguage(): Context | void
+  fromHistory(): Context | undefined
+  setProjectFilter(kind: string): void
+}
+
+export function createContext(win: Window) {
   const { document, location, history } = win
   const params = new URLSearchParams(location.search)
   // Resolve the deployment directory once, before in-page navigation changes the URL.
   const prefix = document.documentElement.dataset.siteRoot
   const siteRoot = prefix === undefined ? null : new URL(prefix, location.href)
-  const view = params.get('view')
+  const view = apps.find((name) => name === params.get('view')) ?? null
   const embedded = win.parent !== win && params.has('embedded')
-  const root = document.getElementById('portfolio')
-  const modal = document.querySelector('dialog')
+  const root = required(document, '#portfolio')
+  const modal = required(document, 'dialog')
   const reduced = win.matchMedia('(prefers-reduced-motion: reduce)')
 
-  function preferredLanguage() {
+  function preferredLanguage(): Language {
     const fromURL = params.get('lang')
     if (fromURL === 'pt' || fromURL === 'en') return fromURL
     // Hosted routes must keep their language on Back, reload and shared links.
@@ -30,7 +54,7 @@ export function createContext(win) {
   const firstLanguage = preferredLanguage()
   let activeFilter = params.get('kind') || 'all'
 
-  function setProjectFilter(kind) {
+  function setProjectFilter(kind: string) {
     activeFilter = kind
     if (location.protocol === 'file:') return
     const url = new URL(location.href)
@@ -39,7 +63,7 @@ export function createContext(win) {
     history.replaceState(history.state, '', url)
   }
 
-  function changeLanguage(next) {
+  function changeLanguage(next: Language) {
     if (!siteRoot) {
       try {
         win.localStorage.setItem('portfolio.language', next)
@@ -48,26 +72,31 @@ export function createContext(win) {
     const url = new URL(location.href)
     if (siteRoot) url.pathname = new URL(next === 'en' ? 'en/' : './', siteRoot).pathname
     url.searchParams.set('lang', next)
-    const tech = root.querySelector('[data-tech][aria-pressed=true]')?.dataset.tech
+    const tech = root.querySelector<HTMLElement>('[data-tech][aria-pressed=true]')?.dataset.tech
     if (tech) url.searchParams.set('tech', tech)
     else url.searchParams.delete('tech')
     if (activeFilter && activeFilter !== 'all') url.searchParams.set('kind', activeFilter)
     else url.searchParams.delete('kind')
-    if (view === 'api' || view === 'terminal') return location.assign(url)
+    if (view) return location.assign(url)
 
     try {
       history.pushState({ language: next }, '', url)
     } catch (error) {
       // Some browsers restrict changes to the query string of a local HTML file.
-      if (location.protocol !== 'file:' || error.name !== 'SecurityError') throw error
+      if (
+        location.protocol !== 'file:' ||
+        !(error instanceof DOMException) ||
+        error.name !== 'SecurityError'
+      )
+        throw error
       history.pushState({ language: next }, '')
     }
     return localized(next)
   }
 
-  function fromHistory(currentLanguage) {
+  function fromHistory(currentLanguage: Language) {
     const query = new URLSearchParams(location.search)
-    const lang = history.state?.language ?? query.get('lang')
+    const lang: unknown = history.state?.language ?? query.get('lang')
     const language = lang === 'en' || lang === 'pt' ? lang : firstLanguage
     const kind = location.protocol === 'file:' ? activeFilter : query.get('kind') || 'all'
     // Fragment links can also trigger popstate. Leave the current sections in place.
@@ -76,9 +105,10 @@ export function createContext(win) {
     return localized(language)
   }
 
-  function localized(language) {
-    const t = (pt, en) => (language === 'en' ? en : pt)
-    const profile = createProfile(data, language)
+  function localized(language: Language): Context {
+    const t = <T extends string>(pt: T, en: T) => (language === 'en' ? en : pt)
+    // The build validates the JSON before embedding it in the browser bundle.
+    const profile = createProfile(data as PortfolioData, language)
     const labels = {
       projetos: t('Projetos', 'Projects'),
       perfil: t('Sobre', 'About'),
@@ -91,7 +121,7 @@ export function createContext(win) {
       terminal: 'Terminal',
     }
 
-    function viewURL(view) {
+    function viewURL(view?: App) {
       const query = new URLSearchParams({ lang: language })
       if (view) query.set('view', view)
       return '?' + query.toString()

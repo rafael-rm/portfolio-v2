@@ -1,7 +1,10 @@
-import { mountHorizon } from './horizon.js'
+import type { Job, Project, SectionId } from '../model.ts'
+import type { UI } from './ui.ts'
+import { required } from '../dom.ts'
+import { mountHorizon } from './horizon.ts'
 
 // Keep both canvases connected while the translated sections change.
-export function mountPortfolio({ root, icon }) {
+export function mountPortfolio({ root, icon }: UI) {
   root.innerHTML = `
     <header class="wrap topbar"></header>
     <main id="inicio">
@@ -23,10 +26,10 @@ export function mountPortfolio({ root, icon }) {
       <canvas class="shore" aria-hidden="true"></canvas>
       <div class="wrap lake-layout"></div>
     </footer>`
-  mountHorizon(root.querySelector('.shore'))
+  mountHorizon(required<HTMLCanvasElement>(root, '.shore'))
 }
 
-export function renderPortfolio(ui, openRoute) {
+export function renderPortfolio(ui: UI, openRoute: (hash: string) => boolean) {
   const {
     root,
     t,
@@ -44,19 +47,21 @@ export function renderPortfolio(ui, openRoute) {
   } = ui
   const { jobs, groups, about, certificates } = profile
   const { sections } = catalog
-  root.querySelector('.app-links').innerHTML = `
+  required(root, '.app-links').innerHTML = `
     <a href="${viewURL('api')}">${icon('code')}${labels.api}</a>
     <a href="${viewURL('terminal')}">${icon('terminal')}${labels.terminal}</a>`
-  function apiRoute(id) {
-    const { path } = sections.find((section) => section.id === id)
+  function apiRoute(id: SectionId) {
+    const section = sections.find((item) => item.id === id)
+    if (!section) return ''
+    const { path } = section
     return `<a class="route-link" href="${viewURL('api')}#${id}" title="${labels.api}"><b>GET</b> ${path}${icon('upRight', 15)}</a>`
   }
 
-  function sectionHeading(id, text) {
+  function sectionHeading(id: SectionId, text: string) {
     const title = `<h2 id="${id}">${text}</h2>`
     return `<div class="section-head">${title}${apiRoute(id)}</div>`
   }
-  const work = (j) =>
+  const work = (j: Job) =>
     `<p>${escapeText(j.description)}</p><ul class="tools">${j.tech.map((s) => `<li>${escapeText(s)}</li>`).join('')}</ul>`
   function certificateLink() {
     if (!certificates.length) return ''
@@ -73,7 +78,7 @@ export function renderPortfolio(ui, openRoute) {
   }
 
   function toolbox() {
-    const categories = {
+    const categories: Record<string, [string, string]> = {
       languages: [t('Linguagens e frameworks', 'Languages and frameworks'), 'code'],
       storage: [t('Bancos de dados', 'Databases'), 'storage'],
       tools: [t('Infraestrutura e ferramentas', 'Infrastructure and tools'), 'box'],
@@ -89,10 +94,12 @@ export function renderPortfolio(ui, openRoute) {
   }
 
   const biography = `<p class="biography">${escapeText(about)}</p>`
-  const companyTitle = (j) =>
+  const companyTitle = (j: Job) =>
     `<span class="company-name">${escapeText(j.company)}${j.end ? '' : `<small>${t('Atual', 'Current')}</small>`}</span>`
   function ending() {
-    const expanded = [...root.querySelectorAll('.career-path details')].map((item) => item.open)
+    const expanded = [...root.querySelectorAll<HTMLDetailsElement>('.career-path details')].map(
+      (item) => item.open
+    )
     const title = sectionHeading('perfil', t('Sobre mim', 'About me'))
     const career = sectionHeading('experiencia', labels.experiencia)
     return `<div class="career-grid">
@@ -123,22 +130,22 @@ export function renderPortfolio(ui, openRoute) {
     intro,
     initials,
   } = profile
-  const row = (p, i) =>
+  const row = (p: Project, i: number) =>
     `<button data-project="${i}" aria-haspopup="dialog">
         <span class="pict">${icon(p.icon, 25)}</span>
         <span class="repo-info"><b>${escapeText(p.name)}</b>${escapeText(p.summary)}</span>${icon('upRight', 19)}
       </button>`
-  root.querySelector('.topbar').innerHTML = `
+  required(root, '.topbar').innerHTML = `
       <a class="monogram" href="#portfolio" aria-label="${escapeText(name)}">
         ${initials === 'RR' ? `<svg width="60" height="41" viewBox="0 0 64 42" aria-hidden="true" fill="currentColor"><path d="M1 38 10 4h16c18 0 16 18 4 22l6 12H24l-7-16 6-1c6-1 8-8 2-8h-7l-6 25z"/><path d="M37 4h14c17 0 15 18 4 22l6 12H49l-8-17h6c6 0 8-8 2-8h-6q-1-6-6-9"/></svg>` : escapeText(initials)}
       </a>
       ${nav(['projetos', 'perfil', 'experiencia', 'contato'])}`
-  root.querySelector('.layer-hero > div').innerHTML = `
+  required(root, '.layer-hero > div').innerHTML = `
           <p class="profession"><span aria-hidden="true">${icon('layers', 22)}</span>${escapeText(role)}</p>
           ${heading()}
           <p class="lead">${escapeText(intro)}</p>
           <div class="choices"><a class="action" href="#projetos">${t('Ver projetos', 'View projects')}${icon('down', 18)}</a>${link(github, 'GitHub')}</div>`
-  root.querySelector('#projetos').innerHTML = `<div class="wrap layer-work">
+  required(root, '#projetos').innerHTML = `<div class="wrap layer-work">
         <div class="section-head"><h2>${labels.projetos}</h2>${apiRoute('projetos')}</div>
           <div class="layer-filters">${[
             ['all', t('Todos', 'All')],
@@ -153,11 +160,11 @@ export function renderPortfolio(ui, openRoute) {
             .join('')}</div>
         <div class="layer-list">${projects.map(row).join('') || t('Nenhum projeto cadastrado.', 'No projects yet.')}</div>
       </div>`
-  root.querySelector('.career-block').innerHTML = ending()
-  root.querySelector('#contato').setAttribute('aria-label', labels.contato)
-  root.querySelector('.lake-layout').innerHTML = footer()
+  required(root, '.career-block').innerHTML = ending()
+  required(root, '#contato').setAttribute('aria-label', labels.contato)
+  required(root, '.lake-layout').innerHTML = footer()
 
-  for (const link of root.querySelectorAll('.route-link')) {
+  for (const link of root.querySelectorAll<HTMLAnchorElement>('.route-link')) {
     if (root.querySelector('.machine.links-only')) continue
     link.setAttribute('aria-haspopup', 'dialog')
     link.title = t('Abrir no computador', 'Open on desktop')
@@ -167,18 +174,20 @@ export function renderPortfolio(ui, openRoute) {
       if (openRoute(link.hash)) event.preventDefault()
     })
   }
-  const filters = [...root.querySelectorAll('[data-kind]')]
-  const rows = root.querySelectorAll('.layer-list button')
-  function applyFilter(kind) {
-    for (const button of filters) button.setAttribute('aria-pressed', button.dataset.kind === kind)
+  const filters = [...root.querySelectorAll<HTMLButtonElement>('[data-kind]')]
+  const rows = root.querySelectorAll<HTMLButtonElement>('.layer-list button')
+  function applyFilter(kind: string) {
+    for (const button of filters)
+      button.setAttribute('aria-pressed', String(button.dataset.kind === kind))
     rows.forEach((row, i) => {
       row.hidden = kind !== 'all' && projects[i].kind !== kind
     })
   }
   for (const button of filters)
     button.onclick = () => {
-      applyFilter(button.dataset.kind)
-      ui.setProjectFilter(button.dataset.kind)
+      const kind = button.dataset.kind ?? 'all'
+      applyFilter(kind)
+      ui.setProjectFilter(kind)
     }
   applyFilter(
     filters.some((button) => button.dataset.kind === ui.initialFilter) ? ui.initialFilter : 'all'

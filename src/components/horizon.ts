@@ -1,10 +1,10 @@
 // Draw only near the footer so the first paint is reserved for the interactive computer.
-export function mountHorizon(canvas) {
+export function mountHorizon(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d')
   if (!context) return
 
-  let previousTheme
-  function redraw() {
+  let previousTheme: boolean | undefined
+  const redraw = () => {
     const dark = document.body.classList.contains('night-mode')
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
@@ -24,7 +24,7 @@ export function mountHorizon(canvas) {
   const theme = new MutationObserver(redraw)
   const visibility = new IntersectionObserver(
     (entries) => {
-      if (entries.at(-1).isIntersecting) {
+      if (entries.at(-1)?.isIntersecting) {
         size.observe(canvas)
         theme.observe(document.body, { attributes: true, attributeFilter: ['class'] })
       } else {
@@ -51,7 +51,7 @@ const pineShape = [
   [0.139, 0],
 ]
 
-function paint(c, w, h, dark) {
+function paint(c: CanvasRenderingContext2D, w: number, h: number, dark: boolean) {
   const compact = w <= 980
   const sea = h - (compact ? 31 : 38)
   const x = w * 0.522
@@ -60,12 +60,12 @@ function paint(c, w, h, dark) {
   // Keep the terrain and reflections stable across repaints.
   let seed = 145
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const gradient = (from, to, colors) => {
+  const gradient = (from: number, to: number, colors: string[]) => {
     const g = c.createLinearGradient(0, from, 0, to)
     colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v))
     return g
   }
-  const glow = (cx, cy, rw, rh, col) => {
+  const glow = (cx: number, cy: number, rw: number, rh: number, col: string) => {
     c.save()
     c.translate(cx, cy)
     c.scale(rw, rh)
@@ -119,13 +119,13 @@ function paint(c, w, h, dark) {
     c.stroke()
   }
   // Each ridge interpolates [fraction of canvas width, height above the shore].
-  function hill(points, level, colors, trees = 0) {
+  function hill(points: [number, number][], level: number, colors: string[], trees = 0) {
     c.fillStyle = gradient(sea - 57, level, colors)
     c.beginPath()
     let jitter = 0,
       segment = 1
     const start = points[0][0] * w,
-      finish = points.at(-1)[0] * w
+      finish = points[points.length - 1][0] * w
     c.moveTo(start, level)
     for (let px = start; px < finish; px += 0.8) {
       const fraction = px / w

@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/site.js --dev 5177",
-    "build": "node scripts/site.js",
-    "test": "node --test tests/portfolio.test.js",
-    "test:browser": "node --test tests/browser.test.js",
+    "dev": "tsx scripts/site.ts --dev 5177",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && tsx scripts/site.ts",
+    "test": "tsx --test tests/portfolio.test.ts",
+    "test:browser": "tsx --test tests/browser.test.ts",
     "test:all": "npm test && npm run build && npm run test:browser"
   },
   "engines": {
@@ -16,8 +17,12 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/three": "0.187.0",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
     "wrangler": "4.176.0"
   }
 }

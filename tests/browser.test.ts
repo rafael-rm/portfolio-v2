@@ -1,13 +1,19 @@
-import { test, before, after } from 'node:test'
+import { test, before, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright-core'
-import data from '../portfolio.json' with { type: 'json' }
+import {
+  chromium,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from 'playwright-core'
+import { data } from './portfolio-data.ts'
 
 const portable = new URL('../index.html', import.meta.url).href
 const web = 'https://portfolio.test/'
-let browser
+let browser: Browser
 before(async () => {
   const executablePath =
     process.env.CHROMIUM_PATH ||
@@ -23,14 +29,14 @@ before(async () => {
 })
 after(async () => browser?.close())
 
-async function openPage(t, width = 1366, options = {}) {
+async function openPage(t: TestContext, width = 1366, options: BrowserContextOptions = {}) {
   const page = await browser.newPage({
     viewport: { width, height: 850 },
     hasTouch: width < 600,
     reducedMotion: 'reduce',
     ...options,
   })
-  const errors = []
+  const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.setDefaultTimeout(10000)
   t.after(async () => {
@@ -40,18 +46,25 @@ async function openPage(t, width = 1366, options = {}) {
   return page
 }
 
-async function noWebGL(page) {
+async function bounds(locator: Locator) {
+  const rect = await locator.boundingBox()
+  assert(rect, 'Expected visible element: ' + locator)
+  return rect
+}
+
+async function noWebGL(page: Page) {
   await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
-      return kind === 'webgl2' ? null : get.call(this, kind, ...options)
-    }
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(target, canvas, args) {
+        return args[0] === 'webgl2' ? null : Reflect.apply(target, canvas, args)
+      },
+    })
   })
 }
 
 // Serve the static output under a subpath, without opening a port or accessing the network.
-async function serveSite(page, blocked = () => false) {
-  const requests = []
+async function serveSite(page: Page, blocked: (file: string) => boolean = () => false) {
+  const requests: string[] = []
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
     const file =
@@ -148,9 +161,9 @@ test('Os ícones do monitor 2D abrem os programas por toque e por clique', async
       [0.15, 0.24, 'api'],
       [0.14, 0.46, 'terminal'],
       [0.5, 0.55, 'desk'],
-    ]) {
+    ] as const) {
       await screen.scrollIntoViewIfNeeded()
-      const box = await screen.boundingBox()
+      const box = await bounds(screen)
       const px = box.x + box.width * x
       const py = box.y + box.height * y
       if (width === 360) await p.touchscreen.tap(px, py)
@@ -172,10 +185,12 @@ test('Reabrir por um atalho antes do evento de fechamento mantém o programa vis
   await p.goto(web + 'portfolio/')
   await p.locator('[data-wake]').click()
   await p.evaluate(async () => {
-    const shell = document.querySelector('.workspace')
-    const closed = new Promise((resolve) => shell.addEventListener('close', resolve, { once: true }))
-    shell.querySelector('[data-control=exit]').click()
-    document.querySelector('#projetos .route-link').click()
+    const shell = document.querySelector<HTMLDialogElement>('.workspace')!
+    const closed = new Promise((resolve) =>
+      shell.addEventListener('close', resolve, { once: true })
+    )
+    shell.querySelector<HTMLButtonElement>('[data-control=exit]')!.click()
+    document.querySelector<HTMLAnchorElement>('#projetos .route-link')!.click()
     await closed
   })
   assert(await p.locator('.workspace .application').isVisible())
@@ -191,13 +206,13 @@ test('O histórico cheio não comprime o campo de comando nem corta os atalhos',
   const input = terminal.locator('#command')
   const nav = terminal.locator('.console nav')
   await input.evaluate(() => document.fonts.ready.then(() => true))
-  const initialHeight = (await nav.boundingBox()).height
+  const initialHeight = (await bounds(nav)).height
   for (const command of ['projects', 'stack', 'experience', 'help', 'experience']) {
     await input.fill(command)
     await input.press('Enter')
   }
   assert(await terminal.locator('.output').evaluate((el) => el.scrollHeight > el.clientHeight))
-  assert.equal((await nav.boundingBox()).height, initialHeight)
+  assert.equal((await bounds(nav)).height, initialHeight)
   for (const [width, height] of [
     [1366, 850],
     [360, 680],
@@ -205,8 +220,8 @@ test('O histórico cheio não comprime o campo de comando nem corta os atalhos',
   ]) {
     await p.setViewportSize({ width, height })
     assert(await nav.evaluate((el) => el.scrollHeight === el.clientHeight))
-    const bar = await nav.boundingBox()
-    const field = await input.boundingBox()
+    const bar = await bounds(nav)
+    const field = await bounds(input)
     assert(field.y + field.height <= bar.y && bar.y + bar.height <= height)
   }
   await nav.locator('[data-command="help"]').click()
@@ -219,7 +234,8 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
   await noWebGL(p)
   await serveSite(p)
   await p.goto(web + 'portfolio/')
-  const pageColor = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  const pageColor = () =>
+    p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
   const originalColor = await pageColor()
   await p.locator('[data-wake]').tap()
   await p.locator('.shortcuts [data-open=terminal]').tap()
@@ -228,7 +244,7 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
   const field = terminal.locator('#command')
   await field.tap()
   await field.fill('projects')
-  const original = await shell.boundingBox()
+  const original = await bounds(shell)
   const shortcuts = terminal.locator('.console nav')
   const barColor = await shortcuts.evaluate((el) => getComputedStyle(el).backgroundColor)
 
@@ -240,29 +256,29 @@ test('O Terminal acompanha o teclado virtual mesmo sem redimensionar a página',
     // The visible area can also grow before 100dvh catches up.
     ['resize', 830, 0],
     ['resize', 800, 0],
-  ]) {
+  ] as const) {
     await p.evaluate(
       ({ event, height, top }) => {
         Object.defineProperties(window.visualViewport, {
           height: { configurable: true, value: height },
           offsetTop: { configurable: true, value: top },
         })
-        window.visualViewport.dispatchEvent(new Event(event))
+        window.visualViewport!.dispatchEvent(new Event(event))
       },
       { event, height, top }
     )
-    const input = await field.boundingBox()
-    const bar = await shortcuts.boundingBox()
+    const input = await bounds(field)
+    const bar = await bounds(shortcuts)
     assert(input.y >= top && input.y + input.height <= top + height, 'Campo fora da área visível')
     assert.equal(bar.y + bar.height, top + height, 'Atalhos fora da borda visível')
-    assert.equal((await shell.boundingBox()).y, top)
+    assert.equal((await bounds(shell)).y, top)
     assert.equal(await pageColor(), barColor)
     assert.equal(
       await shell.evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor),
       barColor
     )
   }
-  assert.deepEqual(await shell.boundingBox(), original)
+  assert.deepEqual(await bounds(shell), original)
   assert.equal(await field.inputValue(), 'projects')
   assert(await field.evaluate((el) => el === document.activeElement))
   await shell.locator('[data-control=exit]').tap()
@@ -284,8 +300,8 @@ test('O tema fica ao lado do idioma e a barra mantém apenas abrir e inclinar', 
     assert.equal(await theme.getAttribute('aria-label'), mobile ? 'Dark mode' : 'Modo escuro')
     assert.equal(await theme.innerText(), '')
     assert(await theme.locator('svg').isVisible())
-    const left = await theme.boundingBox()
-    const right = await language.boundingBox()
+    const left = await bounds(theme)
+    const right = await bounds(language)
     assert(left.x + left.width <= right.x && right.x + right.width <= width)
     assert.equal(left.y + left.height / 2, right.y + right.height / 2)
     assert.equal(await bar.locator('button').count(), 2)
@@ -333,8 +349,8 @@ test('A barra acompanha a altura da tela no celular e rola junto com o computado
       [568, 320],
     ]) {
       await page.setViewportSize({ width, height })
-      const bar = await page.locator('.machine figcaption').boundingBox()
-      const projects = await page.locator('#projetos').boundingBox()
+      const bar = await bounds(page.locator('.machine figcaption'))
+      const projects = await bounds(page.locator('#projetos'))
       const bottom = bar.y + bar.height
       assert(Math.abs(projects.y - bottom - 24) < 1)
       if (height > width) assert(Math.abs(height - bottom - 24) < 1)
@@ -372,8 +388,8 @@ test('O toque vertical sobre o computador rola a página e o horizontal gira o m
   if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
   await p.evaluate(() => document.fonts.ready)
   const session = await p.context().newCDPSession(p)
-  async function swipe(dx, dy) {
-    const rect = await canvas.boundingBox()
+  async function swipe(dx: number, dy: number) {
+    const rect = await bounds(canvas)
     const x = rect.x + rect.width / 2
     const y = rect.y + rect.height / 2
     for (const step of [0, 0.08, 0.25, 0.5, 1]) {
@@ -402,10 +418,10 @@ test('A recuperação do WebGL redesenha a cena ociosa sem clique', async (t) =>
   await p.evaluate(() => document.fonts.ready)
   const beforeImage = await canvas.screenshot()
   const result = await canvas.evaluate(
-    (el) =>
-      new Promise((resolve) => {
+    (el: HTMLCanvasElement) =>
+      new Promise<string>((resolve) => {
         const gl = el.getContext('webgl2')
-        const ext = gl.getExtension('WEBGL_lose_context')
+        const ext = gl?.getExtension('WEBGL_lose_context')
         if (!ext) return resolve('unsupported')
         const timeout = setTimeout(() => resolve('timeout'), 6000)
         el.addEventListener('webglcontextlost', () => setTimeout(() => ext.restoreContext(), 100), {
@@ -436,7 +452,7 @@ test('A troca PT/EN mantém o mesmo monitor 3D, a inclinação e o tema', async 
   if (!(await canvas.getAttribute('data-render'))) return t.skip('WebGL 2 indisponível')
 
   const original = await canvas.elementHandle()
-  const gl = await canvas.evaluateHandle((el) => el.getContext('webgl2'))
+  const gl = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!)
   const tilt = p.locator('[data-mechanism]')
   const language = p.locator('.topbar [data-lang]')
   await tilt.click()
@@ -455,7 +471,7 @@ test('A troca PT/EN mantém o mesmo monitor 3D, a inclinação e o tema', async 
     assert(await canvas.evaluate((el, ref) => el === ref, original))
     assert(
       await canvas.evaluate(
-        (el, ctx) => el.getContext('webgl2') === ctx && !ctx.isContextLost(),
+        (el: HTMLCanvasElement, ctx) => el.getContext('webgl2') === ctx && !ctx.isContextLost(),
         gl
       )
     )
@@ -476,10 +492,11 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   async function checkIcons() {
     const icons = await p
       .locator('link[rel$="icon"]')
-      .evaluateAll((links) => links.map((link) => link.href))
+      .evaluateAll((links: HTMLLinkElement[]) => links.map((link) => link.href))
     assert.deepEqual(icons, [site + 'assets/favicon.svg', site + 'assets/site-icon.png'])
   }
   const response = await p.goto(site)
+  assert(response)
   assert.match(await response.text(), /lang="pt-BR"/)
   const filter = p.locator('[data-kind]:not([data-kind=all])').first()
   if (data.projects.length) {
@@ -490,10 +507,10 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   await p.locator('.machine.no-gl').waitFor()
   const original = await p.locator('.machine canvas').elementHandle()
   const language = p.locator('.topbar [data-lang]')
-  assert.match(await language.getAttribute('aria-label'), /^EN\b/)
+  assert.match((await language.getAttribute('aria-label')) ?? '', /^EN\b/)
   await language.tap()
   await p.waitForURL(site + 'en/**')
-  assert.match(await language.getAttribute('aria-label'), /^PT\b/)
+  assert.match((await language.getAttribute('aria-label')) ?? '', /^PT\b/)
   const theme = p.locator('.topbar [data-light]')
   await theme.tap()
   assert.equal(await theme.getAttribute('aria-label'), 'Light mode')
@@ -504,7 +521,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), data.siteUrl + 'en/')
   assert.equal(await p.locator('[property="og:url"]').getAttribute('content'), data.siteUrl + 'en/')
   assert.equal(
-    JSON.parse(await p.locator('[type="application/ld+json"]').textContent()).url,
+    JSON.parse((await p.locator('[type="application/ld+json"]').textContent()) ?? '').url,
     data.siteUrl + 'en/'
   )
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
@@ -538,6 +555,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
 
   // Direct entry must still serve the English HTML without relying on client-side translation.
   const en = await p.goto(site + 'en/')
+  assert(en)
   const html = await en.text()
   assert.match(html, /<html lang="en"/)
   assert.match(html, /property="og:locale" content="en_US"/)
@@ -585,19 +603,20 @@ test('O horizonte acompanha o tema e a largura do rodapé ao voltar ao contato',
   const ready = async () => {
     await footer.scrollIntoViewIfNeeded()
     await p.waitForFunction(() => {
-      const c = document.querySelector('#contato canvas')
+      const c = document.querySelector<HTMLCanvasElement>('#contato canvas')!
       return c.width === innerWidth && c.height === c.clientHeight
     })
   }
   await p.evaluate(() => document.fonts.ready)
   await ready()
-  const day = await canvas.evaluate((c) => c.toDataURL())
+  const day = await canvas.evaluate((c: HTMLCanvasElement) => c.toDataURL())
   await footer.locator('.to-top').click()
   await p.waitForFunction(() => scrollY === 0)
   await p.locator('[data-light]').click()
   await footer.scrollIntoViewIfNeeded()
   await p.waitForFunction(
-    (before) => document.querySelector('#contato canvas').toDataURL() !== before,
+    (before) =>
+      document.querySelector<HTMLCanvasElement>('#contato canvas')!.toDataURL() !== before,
     day
   )
 
@@ -614,9 +633,9 @@ test('O papel de parede acompanha o tema no monitor, na área de trabalho e no T
   await p.goto(portable)
   await p.locator('.machine.no-gl').waitFor()
   // Sample the open sky, away from the app shortcuts and the system bar.
-  const sky = (selector) =>
-    p.locator(selector).evaluate((c) => {
-      const [r, g, b] = c.getContext('2d').getImageData(c.width / 2, c.height / 5, 1, 1).data
+  const sky = (selector: string) =>
+    p.locator(selector).evaluate((c: HTMLCanvasElement) => {
+      const [r, g, b] = c.getContext('2d')!.getImageData(c.width / 2, c.height / 5, 1, 1).data
       return r + g + b
     })
   async function desktopSky() {
@@ -651,18 +670,18 @@ test('O HTML publicado inclui o perfil, as duas traduções e as URLs do sitemap
   const p = await browser.newPage({ javaScriptEnabled: false })
   t.after(() => p.close())
   await serveSite(p)
-  const file = (name) => readFileSync(new URL('../dist/' + name, import.meta.url), 'utf8')
+  const file = (name: string) => readFileSync(new URL('../dist/' + name, import.meta.url), 'utf8')
   assert.ok(file('robots.txt').includes('Sitemap: ' + data.siteUrl + 'sitemap.xml'))
   const sitemap = file('sitemap.xml')
   const urls = { 'pt-BR': data.siteUrl, en: data.siteUrl + 'en/', 'x-default': data.siteUrl }
-  for (const lang of ['pt-BR', 'en']) {
+  for (const lang of ['pt-BR', 'en'] as const) {
     await p.goto(web + 'portfolio/' + (lang === 'en' ? 'en/' : ''))
     assert.ok(sitemap.includes('<loc>' + urls[lang] + '</loc>'))
     assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), urls[lang])
     for (const [code, url] of Object.entries(urls)) {
       assert.equal(await p.locator(`link[hreflang="${code}"]`).getAttribute('href'), url)
     }
-    const person = JSON.parse(await p.locator('[type="application/ld+json"]').textContent())
+    const person = JSON.parse((await p.locator('[type="application/ld+json"]').textContent()) ?? '')
     assert.equal(person['@type'], 'Person')
     assert.equal(person.url, urls[lang])
     assert.equal(person.name, data.profile.name)
@@ -751,6 +770,7 @@ test('GET e Executar ficam em uma linha mesmo em rotas longas', async (t) => {
     )
     const lines = await p.locator('#run').evaluate((button) => {
       const range = document.createRange()
+      if (!button.lastChild) throw new Error('Missing button label')
       range.selectNodeContents(button.lastChild)
       return range.getClientRects().length
     })
@@ -766,7 +786,7 @@ test('API e Terminal mostram o carregamento localizado sem expor o perfil estát
   ]) {
     const p = await openPage(t)
     await serveSite(p)
-    const gate = Promise.withResolvers()
+    const gate = Promise.withResolvers<void>()
     await p.route(`**/assets/${app}-*.js`, async (route) => {
       await gate.promise
       await route.fallback()
@@ -788,8 +808,8 @@ test('API e Terminal mostram o carregamento localizado sem expor o perfil estát
 test('O computador mantém Esc e permite repetir o carregamento de cada programa', async (t) => {
   const p = await openPage(t)
   await noWebGL(p)
-  let blocked
-  await serveSite(p, (file) => blocked && file.startsWith('assets/' + blocked + '-'))
+  let blocked: string | null = null
+  await serveSite(p, (file) => blocked !== null && file.startsWith('assets/' + blocked + '-'))
   await p.goto(web + 'portfolio/')
   for (const app of ['api', 'terminal']) {
     blocked = app
@@ -811,10 +831,11 @@ test('Links diretos abrem API e Terminal mesmo sem desenho 2D', async (t) => {
   const p = await openPage(t, 360)
   await serveSite(p)
   await p.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
-      return kind === '2d' ? null : original.call(this, kind, ...args)
-    }
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(target, canvas, args) {
+        return args[0] === '2d' ? null : Reflect.apply(target, canvas, args)
+      },
+    })
   })
   const site = web + 'portfolio/en/'
   await p.goto(site)

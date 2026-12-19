@@ -1,13 +1,40 @@
-function gradient(c, y0, y1, colors) {
+import { apps, type App, type Context, type DesktopAction } from '../context.ts'
+import type { Language } from '../data.ts'
+
+type Surface = CanvasRenderingContext2D
+type Random = () => number
+type Point = [number, number]
+
+export interface Shortcut {
+  name: App
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface Screen {
+  canvas: HTMLCanvasElement
+  targets: (Shortcut & { hover: HTMLCanvasElement })[]
+}
+
+export interface DesktopArt {
+  wall: HTMLCanvasElement
+  icons: { name: App; canvas: HTMLCanvasElement }[]
+  screen: Screen
+  initials: string
+}
+
+function gradient(c: Surface, y0: number, y1: number, colors: string[]) {
   const g = c.createLinearGradient(0, y0, 0, y1)
   colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color))
   return g
 }
-function fill(c, colors) {
+function fill(c: Surface, colors: string[]) {
   c.fillStyle = gradient(c, 0, 1050, colors)
   c.fillRect(0, 0, 1680, 1050)
 }
-function glow(c, x, y, r, color) {
+function glow(c: Surface, x: number, y: number, r: number, color: string) {
   const g = c.createRadialGradient(x, y, 0, x, y, r)
   g.addColorStop(0, color)
   g.addColorStop(1, color.slice(0, 7) + '00')
@@ -15,7 +42,15 @@ function glow(c, x, y, r, color) {
   c.fillRect(x - r, y - r, 2 * r, 2 * r)
 }
 // A continuous ridge with progressively stronger tree silhouettes in the foreground.
-function ridge(c, random, points, top, bottom, end, trees = 0) {
+function ridge(
+  c: Surface,
+  random: Random,
+  points: Point[],
+  top: string,
+  bottom: string,
+  end: number,
+  trees = 0
+) {
   c.fillStyle = gradient(c, Math.min(...points.map((p) => p[1])), end, [top, bottom])
   c.beginPath()
   c.moveTo(0, end)
@@ -49,13 +84,20 @@ function ridge(c, random, points, top, bottom, end, trees = 0) {
   c.lineTo(1680, end)
   c.fill()
 }
-function disc(c, x, y, r, color) {
+function disc(c: Surface, x: number, y: number, r: number, color: string) {
   c.fillStyle = color
   c.beginPath()
   c.arc(x, y, r, 0, 2 * Math.PI)
   c.fill()
 }
-function water(c, random, top, colors, xSun, tint) {
+function water(
+  c: Surface,
+  random: Random,
+  top: number,
+  colors: string[],
+  xSun: number,
+  tint: string
+) {
   c.fillStyle = gradient(c, top, 1050, colors)
   c.fillRect(0, top, 1680, 1050 - top)
   for (let i = 0; i < 2440; i++) {
@@ -69,7 +111,7 @@ function water(c, random, top, colors, xSun, tint) {
   }
   c.globalAlpha = 1
 }
-function flock(c, x, y, tint) {
+function flock(c: Surface, x: number, y: number, tint: string) {
   c.strokeStyle = tint
   for (const [dx, dy, r] of [
     [-92, 59, 12],
@@ -86,11 +128,11 @@ function flock(c, x, y, tint) {
     c.stroke()
   }
 }
-function seededRandom(seed) {
+function seededRandom(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647
 }
 
-function stars(c) {
+function stars(c: Surface) {
   // A separate sequence keeps every tree and ripple in place when night falls.
   const random = seededRandom(341)
   c.save()
@@ -107,7 +149,7 @@ function stars(c) {
   c.restore()
 }
 
-function inlet(c, random, night) {
+function inlet(c: Surface, random: Random, night: boolean) {
   if (night) {
     fill(c, ['#080e29', '#1b2c65', '#565eaa', '#8985bd', '#293776'])
     glow(c, 1148, 440, 674, '#5164bdc9')
@@ -122,7 +164,7 @@ function inlet(c, random, night) {
     disc(c, 1148, 440, 89, '#fff9d6')
   }
   flock(c, 815, 291, night ? '#101d4c' : '#3a366c')
-  const layer = (...args) => ridge(c, random, ...args)
+  const layer = ridge.bind(null, c, random)
   layer(
     [
       [0, 306],
@@ -222,25 +264,35 @@ function inlet(c, random, night) {
   )
 }
 
-function surface(width, height) {
+function surface(width: number, height: number) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  return canvas.getContext('2d')
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas 2D unavailable')
+  return context
 }
-function iconGradient(c, x, y, x1, y1, stops) {
+function iconGradient(c: Surface, x: number, y: number, x1: number, y1: number, stops: string[]) {
   const g = c.createLinearGradient(x, y, x1, y1)
   stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col))
   return g
 }
-function rect(c, x, y, w, h, r, color) {
+function rect(
+  c: Surface,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  color: string | CanvasGradient
+) {
   c.fillStyle = color
   c.beginPath()
   c.roundRect(x, y, w, h, r)
   c.fill()
 }
 
-function drawIcon(c, name) {
+function drawIcon(c: Surface, name: App) {
   const api = name === 'api'
   rect(
     c,
@@ -266,7 +318,7 @@ function drawIcon(c, name) {
     )
   )
 }
-export function wallpaper(night) {
+export function wallpaper(night: boolean) {
   const random = seededRandom(77)
   const c = surface(1680, 1050)
   c.save()
@@ -282,7 +334,7 @@ export function wallpaper(night) {
   c.putImageData(pixels, 0, 0)
   return c.canvas
 }
-function shortcut(c, icon, caption, x, y) {
+function shortcut(c: Surface, icon: HTMLCanvasElement, caption: string, x: number, y: number) {
   const size = 110
   c.save()
   c.translate(x, y)
@@ -299,7 +351,7 @@ function shortcut(c, icon, caption, x, y) {
   c.restore()
 }
 
-function shortcutHover(background, x, y, w, h) {
+function shortcutHover(background: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
   const c = surface(w, h)
   c.beginPath()
   c.roundRect(4, 11, w - 8, h - 22, 28)
@@ -317,20 +369,20 @@ function shortcutHover(background, x, y, w, h) {
 }
 
 // Both renderers use normalized coordinates measured from the top left of the screen.
-export function screenAction(targets, x, y) {
+export function screenAction(targets: Shortcut[], x: number, y: number): DesktopAction {
   const app = targets.find((a) => Math.abs(x - a.x) < a.w / 2 && Math.abs(y - a.y) < a.h / 2)
   return app?.name ?? 'desk'
 }
 
-export function desktopArt({ profile }, night) {
+export function desktopArt({ profile }: Context, night: boolean) {
   const wall = wallpaper(night)
-  const icons = ['api', 'terminal'].map((name) => {
+  const icons = apps.map((name) => {
     const c = surface(240, 240)
     c.scale(2.4, 2.4)
     drawIcon(c, name)
     return { name, canvas: c.canvas }
   })
-  function paint(labels) {
+  function paint(labels: Context['labels']): Screen {
     const W = 1440,
       H = 850
     const c = surface(W, H)
@@ -373,10 +425,11 @@ export function desktopArt({ profile }, night) {
     return { canvas: c.canvas, targets }
   }
   // Only the shortcut captions and their hover textures depend on the locale.
-  let language, screen
+  let language: Language | undefined
+  let screen: Screen | undefined
   return {
-    localize(ui) {
-      if (language !== ui.language) {
+    localize(ui: Context): DesktopArt {
+      if (!screen || language !== ui.language) {
         screen = paint(ui.labels)
         language = ui.language
       }

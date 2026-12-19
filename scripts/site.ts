@@ -1,25 +1,28 @@
+import type { Language, PortfolioData } from '../src/data.ts'
 import { build } from 'esbuild'
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises'
 import { join, basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { validate } from './validate.js'
-import { createProfile } from '../src/model.js'
-import { metadata, pageUrls } from '../src/metadata.js'
+import { validate } from './validate.ts'
+import { createProfile, type Profile } from '../src/model.ts'
+import { metadata, pageUrls } from '../src/metadata.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dev = process.argv.includes('--dev')
-const escape = (s) =>
+const escape = (s: string) =>
   s
     .replaceAll('&', '&amp;')
     .replaceAll('"', '&quot;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
 
-async function compile(raw, portable) {
+const entryPoint = 'src/main.ts'
+
+async function compile(raw: PortfolioData, portable: boolean) {
   return build({
     absWorkingDir: root,
-    entryPoints: ['src/main.js'],
+    entryPoints: [entryPoint],
     outdir: 'dist/assets',
     bundle: true,
     write: false,
@@ -47,12 +50,12 @@ async function compile(raw, portable) {
 }
 
 async function readPortfolio() {
-  const raw = JSON.parse(await readFile(join(root, 'portfolio.json'), 'utf8'))
+  const raw: unknown = JSON.parse(await readFile(join(root, 'portfolio.json'), 'utf8'))
   validate(raw)
   return raw
 }
 
-function crawlerFiles(siteUrl) {
+function crawlerFiles(siteUrl: string) {
   const locations = Object.values(pageUrls(siteUrl))
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -65,7 +68,7 @@ ${locations.map((url) => `  <url><loc>${escape(url)}</loc></url>`).join('\n')}
   ])
 }
 
-function staticProfile(profile, lang) {
+function staticProfile(profile: Profile, lang: Language) {
   const { name, role, intro, about, projects, contact } = profile
   const list = projects
     .map(
@@ -83,24 +86,33 @@ function staticProfile(profile, lang) {
 </main>`
 }
 
-async function render(raw, portable = false) {
+async function render(raw: PortfolioData, portable = false) {
   const { outputFiles, metafile } = await compile(raw, portable)
-  const assets = new Map(outputFiles.map((file) => [basename(file.path), file.contents]))
-  const [entry, { cssBundle }] = Object.entries(metafile.outputs).find(
-    ([, output]) => output.entryPoint === 'src/main.js'
+  const assets = new Map<string, string | Uint8Array>(
+    outputFiles.map((file) => [basename(file.path), file.contents])
   )
+  const main = Object.entries(metafile.outputs).find(
+    ([, output]) => output.entryPoint === entryPoint
+  )
+  if (!main || !main[1].cssBundle) throw new Error('Missing JavaScript or CSS entry point')
+  const [entry] = main
+  const cssBundle = main[1].cssBundle
   const favicon = await readFile(join(root, 'src/assets/favicon.svg'), 'utf8')
   if (!portable) {
     assets.set('favicon.svg', favicon)
     assets.set('site-icon.png', await readFile(join(root, 'src/assets/site-icon.png')))
   }
-  const inline = (name) => Buffer.from(assets.get(name)).toString('utf8')
+  function inline(name: string) {
+    const content = assets.get(name)
+    if (content === undefined) throw new Error('Missing asset: ' + name)
+    return typeof content === 'string' ? content : Buffer.from(content).toString('utf8')
+  }
   const fonts = Object.keys(metafile.inputs).filter((file) => file.endsWith('.woff2'))
   const licenses = await Promise.all(
     fonts.map((file) => readFile(join(root, file.replace(/\.woff2$/, '-LICENSE.txt')), 'utf8'))
   )
   licenses.push(await readFile(new URL('../LICENSE', import.meta.resolve('three')), 'utf8'))
-  function page(lang, prefix = './') {
+  function page(lang: Language, prefix = './') {
     const profile = createProfile(raw, lang)
     const seo = metadata(profile, lang)
     const alternate = { ...seo.urls, 'x-default': seo.urls['pt-BR'] }
@@ -156,9 +168,9 @@ ${script}
 }
 
 // Prune only obsolete compiler outputs after the new pages and assets are in place.
-async function pruneAssets(directory, assets) {
+async function pruneAssets(directory: string, assets: ReadonlyMap<string, unknown>) {
   // Match current output basenames with or without a previous esbuild hash.
-  const unversioned = (name) => name.replace(/-[A-Z0-9]{8}(?=\.(?:js|css|woff2)$)/, '')
+  const unversioned = (name: string) => name.replace(/-[A-Z0-9]{8}(?=\.(?:js|css|woff2)$)/, '')
   const generated = new Set(Array.from(assets.keys(), unversioned))
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isFile() && !assets.has(entry.name) && generated.has(unversioned(entry.name))) {
@@ -169,17 +181,17 @@ async function pruneAssets(directory, assets) {
 
 if (dev) {
   const port = Number(process.argv.at(-1))
-  const types = {
+  const types: Record<string, string> = {
     '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.woff2': 'font/woff2',
     '.png': 'image/png',
     '.svg': 'image/svg+xml',
   }
-  let assets = new Map()
+  let assets = new Map<string, string | Uint8Array>()
   createServer(async (request, response) => {
     try {
-      const { pathname, searchParams } = new URL(request.url, 'http://localhost')
+      const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost')
       response.setHeader('Cache-Control', 'no-store')
       if (pathname === '/sitemap.xml' || pathname === '/robots.txt') {
         const files = crawlerFiles((await readPortfolio()).siteUrl)
@@ -191,7 +203,9 @@ if (dev) {
       }
       if (pathname === '/en') {
         response
-          .writeHead(302, { Location: '/en/' + new URL(request.url, 'http://localhost').search })
+          .writeHead(302, {
+            Location: '/en/' + new URL(request.url ?? '/', 'http://localhost').search,
+          })
           .end()
         return
       }
@@ -213,7 +227,9 @@ if (dev) {
       response.writeHead(404).end()
     } catch (error) {
       console.error(error)
-      response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(error.message)
+      response
+        .writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+        .end(error instanceof Error ? error.message : 'Build failed')
     }
   }).listen(port, '127.0.0.1', () => console.log('http://127.0.0.1:' + port))
 } else {
