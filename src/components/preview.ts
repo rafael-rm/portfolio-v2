@@ -7,15 +7,18 @@ export interface MonitorPreview extends HTMLElement {
 function keepTargetStable(preview: MonitorPreview, shortcuts: HTMLElement) {
   let release: (() => void) | undefined
   shortcuts.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0 || !preview.isConnected) return
+    if (!event.isPrimary || !preview.isConnected) return
+    if (event.button !== 0 && event.button !== 1) return
     if (!(event.target instanceof Element) || !event.target.closest('[data-preview]')) return
 
     release?.()
     const controller = new AbortController()
     const options = { capture: true, signal: controller.signal }
     preview.pendingPress = new Promise<void>((resolve) => {
+      let timeout: number | undefined
       function finish() {
         if (controller.signal.aborted) return
+        window.clearTimeout(timeout)
         controller.abort()
         delete preview.pendingPress
         release = undefined
@@ -23,9 +26,15 @@ function keepTargetStable(preview: MonitorPreview, shortcuts: HTMLElement) {
       }
       function end(pointer: PointerEvent) {
         if (pointer.pointerId !== event.pointerId) return
-        // The browser targets the native click after pointerup, especially on touch.
-        if (pointer.type === 'pointerup') requestAnimationFrame(finish)
-        else finish()
+        if (pointer.type === 'pointercancel') return finish()
+        // A frame can run between touchend and the synthesized click. Wait for the
+        // native event to reach the window, without intercepting link navigation.
+        const activation = event.button === 1 ? 'auxclick' : 'click'
+        window.addEventListener(activation, (click) => {
+          if (click.button === event.button) finish()
+        }, { signal: controller.signal })
+        // A drag or a long press can end without a click.
+        timeout = window.setTimeout(finish, 500)
       }
       release = finish
       window.addEventListener('pointerup', end, options)

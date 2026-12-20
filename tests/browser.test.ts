@@ -928,19 +928,24 @@ test('Os atalhos da prévia respondem antes do 3D, que inicia automaticamente', 
   }
 })
 
+async function holdPreviewAssets(page: Page) {
+  const image = Promise.withResolvers<void>()
+  const scene = Promise.withResolvers<void>()
+  for (const [pattern, gate] of [['*.webp', image], ['scene-*.js', scene]] as const) {
+    await page.route('**/assets/' + pattern, async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+  }
+  return { image, scene }
+}
+
 test('O atalho pressionado continua no lugar até o clique ou o fim do toque', async (t) => {
   for (const touch of [false, true]) {
     const page = await openPage(t, touch ? 412 : 1366, { isMobile: touch })
     const session = await page.context().newCDPSession(page)
-    const image = Promise.withResolvers<void>()
-    const scene = Promise.withResolvers<void>()
     await serveSite(page)
-    for (const [pattern, gate] of [['*.webp', image], ['scene-*.js', scene]] as const) {
-      await page.route('**/assets/' + pattern, async (route) => {
-        await gate.promise
-        await route.fallback()
-      })
-    }
+    const { image, scene } = await holdPreviewAssets(page)
     async function press(link: Locator) {
       const rect = await bounds(link)
       const x = rect.x + rect.width / 2
@@ -991,6 +996,72 @@ test('O atalho pressionado continua no lugar até o clique ou o fim do toque', a
       image.resolve()
       scene.resolve()
     }
+  }
+})
+
+test('O alvo do toque permanece até o clique, mesmo com um quadro após pointerup', async (t) => {
+  const page = await openPage(t, 412, { isMobile: true })
+  await serveSite(page)
+  const { image, scene } = await holdPreviewAssets(page)
+  try {
+    await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+    await page.locator('[data-wake]:enabled').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const link = page.locator('[data-preview=api]')
+    const { x, y, width, height } = await bounds(link)
+    const point = { clientX: x + width / 2, clientY: y + height / 2 }
+    const touch = { ...point, pointerId: 2, pointerType: 'touch', button: 0, isPrimary: true }
+    await link.dispatchEvent('pointerdown', touch)
+    image.resolve()
+    await page.waitForLoadState('load')
+    await link.dispatchEvent('pointerup', touch)
+    // Force the order that intermittently occurs with native touch input.
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+    })
+    assert.deepEqual(await bounds(link), { x, y, width, height })
+    await page.evaluate((point) => {
+      const target = document.elementFromPoint(point.clientX, point.clientY)
+      target?.dispatchEvent(new MouseEvent('click', { ...point, bubbles: true, cancelable: true }))
+    }, point)
+    await page.frameLocator('iframe[src*="view=api"]').locator('.endpoint').waitFor()
+  } finally {
+    image.resolve()
+    scene.resolve()
+  }
+})
+
+test('O botão do meio mantém a navegação nativa do Terminal quando a prévia chega', async (t) => {
+  const page = await openPage(t)
+  await serveSite(page)
+  const { image, scene } = await holdPreviewAssets(page)
+  try {
+    await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+    await page.locator('[data-wake]:enabled').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const link = page.locator('[data-preview=terminal]')
+    // Record the native target before suppressing navigation to the mock host.
+    await page.evaluate(() => {
+      window.addEventListener('auxclick', (event) => {
+        if (event.button === 1 && !event.defaultPrevented && event.target instanceof Element)
+          event.target.closest('a')?.setAttribute('data-aux-target', '')
+        event.preventDefault()
+      }, { once: true })
+    })
+    const rect = await bounds(link)
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await page.mouse.down({ button: 'middle' })
+    image.resolve()
+    await page.waitForLoadState('load')
+    assert.deepEqual(await bounds(link), rect)
+    await page.mouse.up({ button: 'middle' })
+    assert.equal(await link.getAttribute('data-aux-target'), '')
+    assert(await page.locator('.workspace').isHidden())
+    await page.locator('.monitor-preview[data-ready]').waitFor()
+  } finally {
+    image.resolve()
+    scene.resolve()
   }
 })
 
