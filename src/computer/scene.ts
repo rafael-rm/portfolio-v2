@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { isDrag } from '../dom.ts'
 import { buildMonitor } from './monitor.ts'
 import { screenAction, type DesktopArt, type Screen } from './wallpaper.ts'
 import type { DesktopAction } from '../context.ts'
@@ -257,7 +258,7 @@ export async function makeScene(
     const dx = e.clientX - down.x,
       dy = e.clientY - down.y
     if (!down.dragged) {
-      if (Math.hypot(dx, dy) < 6) return
+      if (!isDrag(dx, dy)) return
       // The first vertical moves arrive before the browser takes over scrolling.
       if (e.pointerType === 'touch' && Math.abs(dy) >= Math.abs(dx)) {
         down = null

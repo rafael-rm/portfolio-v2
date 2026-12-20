@@ -164,7 +164,7 @@ function home(ui: UI) {
   btn('[data-wake]').onclick = () => activate('desk')
   canvas.addEventListener('click', (e) => {
     if (e.detail === 0) return activate('desk')
-    if (scene) return
+    if (scene || preview.dragged) return
     // Offsets are local to the canvas, even with the monitor's CSS perspective.
     const x = e.offsetX / canvas.clientWidth
     const y = e.offsetY / canvas.clientHeight
@@ -189,17 +189,22 @@ function home(ui: UI) {
     })
     if (canvas.hidden) return
     let art: DesktopArt | undefined
+    let nextScene: Scene | null | undefined
+    let failure: unknown
     try {
       art = getArt()
-      scene = await renderer?.makeScene(canvas, art, activate, ui.reduced)
+      nextScene = await renderer?.makeScene(canvas, art, activate, ui.reduced)
     } catch (error) {
-      if (!art) return useLinks(error)
-      console.warn('3D unavailable', error)
+      failure = error
     }
-    // Start WebGL normally, but keep a pressed link in place through its click.
+    // Finish gestures with the preview's click handler before switching to 3D,
+    // 2D or plain links. The renderer can still prepare its first frame.
     while (preview.pendingPress) await preview.pendingPress
-    // The theme or language can change while the renderer is being prepared.
     if (canvas.hidden) return
+    if (!art) return useLinks(failure)
+    if (failure) console.warn('3D unavailable', failure)
+    scene = nextScene
+    // The theme or language can change while the renderer is being prepared.
     const latest = getArt().screen
     if (shortcuts.contains(document.activeElement)) canvas.focus({ preventScroll: true })
     shortcuts.hidden = true

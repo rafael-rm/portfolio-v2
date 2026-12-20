@@ -20,7 +20,7 @@ if (view === 'api' || view === 'terminal') {
     required(root, '[data-light]').setAttribute('aria-label', english ? 'Light mode' : 'Modo claro')
   }
   applyProjectFilter(root, params.get('kind'))
-  preparePreview(required(root, '.monitor-preview'), required(root, '.app-links'))
+  preparePreview(required(root, '.monitor-preview'), required(root, '.monitor-stage'))
 }
 
 // A missing entry point (including a failed static import) cannot handle its own error.

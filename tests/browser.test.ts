@@ -2,7 +2,7 @@ import { test, before, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { Browser, BrowserContextOptions, Locator, Page } from 'playwright-core'
+import type { Browser, BrowserContextOptions, CDPSession, Locator, Page } from 'playwright-core'
 import { launchBrowser, preserveWebGLBuffer } from '../scripts/browser.ts'
 import { data } from './portfolio-data.ts'
 
@@ -940,33 +940,35 @@ async function holdPreviewAssets(page: Page) {
   return { image, scene }
 }
 
+async function pressPreview(target: Locator, session?: CDPSession) {
+  const rect = await bounds(target)
+  const x = rect.x + rect.width / 2
+  const y = rect.y + rect.height / 2
+  const { mouse } = target.page()
+  if (session) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  } else {
+    await mouse.move(x, y)
+    await mouse.down()
+  }
+  return async () => {
+    assert.deepEqual(await bounds(target), rect)
+    if (session) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    else await mouse.up()
+  }
+}
+
 test('O atalho pressionado continua no lugar até o clique ou o fim do toque', async (t) => {
   for (const touch of [false, true]) {
     const page = await openPage(t, touch ? 412 : 1366, { isMobile: touch })
-    const session = await page.context().newCDPSession(page)
+    const session = touch ? await page.context().newCDPSession(page) : undefined
     await serveSite(page)
     const { image, scene } = await holdPreviewAssets(page)
-    async function press(link: Locator) {
-      const rect = await bounds(link)
-      const x = rect.x + rect.width / 2
-      const y = rect.y + rect.height / 2
-      if (touch) {
-        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-      } else {
-        await page.mouse.move(x, y)
-        await page.mouse.down()
-      }
-      return async () => {
-        assert.deepEqual(await bounds(link), rect)
-        if (touch) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-        else await page.mouse.up()
-      }
-    }
     try {
       await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
       await page.locator('[data-wake]:enabled').waitFor()
       await page.evaluate(() => document.fonts.ready)
-      const releaseAPI = await press(page.locator('[data-preview=api]'))
+      const releaseAPI = await pressPreview(page.locator('[data-preview=api]'), session)
       image.resolve()
       await page.waitForLoadState('load')
       await releaseAPI()
@@ -976,12 +978,12 @@ test('O atalho pressionado continua no lugar até o clique ou o fim do toque', a
 
       // A cancelled gesture must not start an app or leave the preview locked.
       const terminal = page.locator('[data-preview=terminal]')
-      if (touch) {
-        await press(terminal)
+      if (session) {
+        await pressPreview(terminal, session)
         await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
         assert(await page.locator('.workspace').isHidden())
       }
-      const releaseTerminal = await press(terminal)
+      const releaseTerminal = await pressPreview(terminal, session)
       scene.resolve()
       if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
         const canvas = page.locator('.machine canvas[data-render="3d"]')
@@ -996,6 +998,79 @@ test('O atalho pressionado continua no lugar até o clique ou o fim do toque', a
       image.resolve()
       scene.resolve()
     }
+  }
+})
+
+test('A transição para o 3D mantém cliques e toques no monitor sem ativar arrastes', async (t) => {
+  for (const gesture of ['click', 'touch', 'drag']) {
+    const touch = gesture === 'touch'
+    const page = await openPage(t, touch ? 390 : 1366, { isMobile: touch })
+    const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))
+    if (!webgl) return t.skip('WebGL 2 indisponível')
+    await serveSite(page)
+    const { image, scene } = await holdPreviewAssets(page)
+    image.resolve()
+    try {
+      await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+      await page.locator('.monitor-preview[data-ready]').waitFor()
+      await page.locator('[data-wake]:enabled').waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const session = touch ? await page.context().newCDPSession(page) : undefined
+      const canvas = page.locator('.machine canvas')
+      const release = await pressPreview(canvas, session)
+      scene.resolve()
+      await page.locator('.machine canvas[data-render="3d"]').waitFor()
+      if (gesture === 'drag') {
+        const rect = await bounds(canvas)
+        await page.mouse.move(rect.x + rect.width * 0.7, rect.y + rect.height / 2)
+      }
+      await release()
+      await page.locator('.app-links').waitFor({ state: 'hidden' })
+      if (gesture === 'drag') {
+        assert(await page.locator('.workspace').isHidden())
+        await canvas.click()
+      }
+      await page.locator('.workspace[open] .shortcuts').waitFor()
+      await page.locator('[data-control=exit]').click()
+    } finally {
+      scene.resolve()
+    }
+  }
+})
+
+async function disableCanvas2D(page: Page) {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(target, canvas, args) {
+        if (args[0] !== '2d') return Reflect.apply(target, canvas, args)
+        // The footer uses a mounted canvas. Wait for the desktop artwork to fail.
+        if (!canvas.isConnected) document.documentElement.dataset.artFailed = ''
+        return null
+      },
+    })
+  })
+}
+
+test('A falha do Canvas 2D preserva o atalho pressionado até o toque abrir o Terminal', async (t) => {
+  const page = await openPage(t, 390, { isMobile: true })
+  const session = await page.context().newCDPSession(page)
+  await serveSite(page)
+  await disableCanvas2D(page)
+  const { image, scene } = await holdPreviewAssets(page)
+  image.resolve()
+  try {
+    await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+    await page.locator('.monitor-preview[data-ready]').waitFor()
+    await page.locator('[data-wake]:enabled').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const release = await pressPreview(page.locator('[data-preview=terminal]'), session)
+    scene.resolve()
+    await page.locator('html[data-art-failed]').waitFor()
+    await release()
+    await page.locator('#command').waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'terminal')
+  } finally {
+    scene.resolve()
   }
 })
 
@@ -1344,13 +1419,7 @@ test('O computador mantém Esc e permite repetir o carregamento de cada programa
 test('Links diretos abrem API e Terminal mesmo sem desenho 2D', async (t) => {
   const p = await openPage(t, 360)
   await serveSite(p)
-  await p.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
-      apply(target, canvas, args) {
-        return args[0] === '2d' ? null : Reflect.apply(target, canvas, args)
-      },
-    })
-  })
+  await disableCanvas2D(p)
   const site = web + 'portfolio/en/'
   await p.goto(site)
   await p.locator('.machine.links-only .app-links a').first().waitFor()

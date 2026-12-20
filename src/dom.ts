@@ -1,3 +1,8 @@
+// Keep the same drag threshold before and after the first 3D frame.
+export function isDrag(dx: number, dy: number) {
+  return Math.hypot(dx, dy) >= 6
+}
+
 // Required elements are created by the template before the component is mounted.
 export function required<K extends keyof HTMLElementTagNameMap>(
   root: ParentNode,
