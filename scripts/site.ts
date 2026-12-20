@@ -98,6 +98,9 @@ async function render(raw: PortfolioData, portable = false) {
     if (content === undefined) throw new Error('Missing asset: ' + name)
     return typeof content === 'string' ? content : Buffer.from(content).toString('utf8')
   }
+  // Keep the first paint independent of a second request, including on slow connections.
+  const stylesheet = inline(basename(cssBundle))
+  assets.delete(basename(cssBundle))
   const fonts = Object.keys(metafile.inputs).filter((file) => file.endsWith('.woff2'))
   const licenses = await Promise.all(
     fonts.map((file) => readFile(join(root, file.replace(/\.woff2$/, '-LICENSE.txt')), 'utf8'))
@@ -144,12 +147,14 @@ async function render(raw: PortfolioData, portable = false) {
       ? `<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,${encodeURIComponent(favicon)}">`
       : `<link rel="icon" type="image/svg+xml" sizes="any" href="${prefix}assets/favicon.svg">
 <link rel="apple-touch-icon" href="${prefix}assets/site-icon.png">`
+    // esbuild emits URLs relative to dist/assets. The pages live one or two levels above.
     const styles = portable
-      ? `<style>${inline('main.css')}</style>`
-      : `<link rel="stylesheet" href="${prefix}assets/${basename(cssBundle)}">`
+      ? stylesheet
+      : stylesheet.replaceAll('url("./', 'url("' + prefix + 'assets/')
+    // The markup is complete here. Let native fragment navigation finish even on slow networks.
     const script = portable
       ? `<script>${inline('main.js')}</script>`
-      : `<script type="module" data-entry src="${prefix}assets/${basename(entry)}"></script>`
+      : `<script type="module" async data-entry src="${prefix}assets/${basename(entry)}"></script>`
     return `<!doctype html>
 <html lang="${seo.lang}"${portable ? '' : ' data-site-root="' + prefix + '"'}>
 <head>
@@ -189,6 +194,7 @@ async function render(raw: PortfolioData, portable = false) {
 <noscript><style>
   #portfolio :is(button, .route-link, .app-links, .machine figcaption, .layer-filters) { display: none }
   .machine canvas { pointer-events: none }
+  #portfolio .monitor-preview { opacity: 1 }
 </style></noscript>
 <title>${escape(seo.title)}</title>
 <meta name="robots" content="index,follow">
@@ -197,7 +203,7 @@ ${links.join('\n')}
 ${meta.join('\n')}
 <script type="application/ld+json">${structured}</script>
 ${icons}
-${styles}
+<style>${styles}</style>
 </head>
 <body class="camadas">
 <div id="portfolio" data-language="${lang}">${portfolioHTML(createMarkup(content, true))}</div>
@@ -216,6 +222,7 @@ async function pruneAssets(directory: string, assets: ReadonlyMap<string, unknow
   // Match current output basenames with or without a previous esbuild hash.
   const unversioned = (name: string) => name.replace(/-[A-Z0-9]{8}(?=\.(?:js|css|woff2|webp)$)/, '')
   const generated = new Set(Array.from(assets.keys(), unversioned))
+  generated.add('main.css') // Retire external bundles from earlier builds.
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isFile() && !assets.has(entry.name) && generated.has(unversioned(entry.name))) {
       await unlink(join(directory, entry.name))

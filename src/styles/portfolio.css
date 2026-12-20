@@ -818,18 +818,18 @@
   container-type: normal;
   aspect-ratio: auto;
 }
+/* Don't paint a second monitor behind a shortcut that is still pressed. */
+.monitor-stage:has(.app-links:not([hidden])) canvas[data-render] {
+  opacity: 0;
+}
 /* Anchor the shortcuts to the visible 730 × 640 poster, excluding letterboxing. */
-.machine:not(.links-only) .app-links {
-  position: absolute;
-  inset: 0;
+.monitor-preview[data-ready] + .app-links {
   margin: auto;
   width: min(100cqw, 114.0625cqh);
   aspect-ratio: 730 / 640;
-  pointer-events: none;
 }
-.machine:not(.links-only) .app-links a {
+.monitor-preview[data-ready] + .app-links a {
   position: absolute;
-  pointer-events: auto;
   left: 13%;
   top: 10%;
   width: 17%;
@@ -839,13 +839,13 @@
   font-size: 0;
   border-radius: 12%;
 }
-.machine:not(.links-only) .app-links a + a {
+.monitor-preview[data-ready] + .app-links a + a {
   top: 24.5%;
 }
-.machine:not(.links-only) .app-links svg {
+.monitor-preview[data-ready] + .app-links svg {
   display: none;
 }
-.machine:not(.links-only) .app-links a:is(:hover, :focus-visible) {
+.monitor-preview[data-ready] + .app-links a:is(:hover, :focus-visible) {
   background: #ffffff24;
   outline: 1px solid #ffffff88;
   outline-offset: 0;
@@ -925,6 +925,7 @@
   color: inherit;
 }
 .layer-hero .machine [data-wake] {
+  scroll-margin-block: 8px;
   color: var(--action);
   background: var(--tint);
 }
@@ -935,7 +936,16 @@
 .layer-hero .machine [data-wake]:hover svg {
   color: inherit;
 }
-.machine.links-only .app-links {
+.monitor-preview:not([data-ready]) {
+  opacity: 0;
+}
+.monitor-preview + .app-links {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  pointer-events: none;
+}
+.app-links {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -943,6 +953,7 @@
   justify-content: center;
 }
 .app-links a {
+  pointer-events: auto;
   padding: 12px;
   color: var(--action);
   background: var(--tint);

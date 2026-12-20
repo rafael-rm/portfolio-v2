@@ -1,6 +1,8 @@
 // This small inline entry runs before the network-dependent application module.
 import { applyProjectFilter } from './components/portfolio.ts'
 import { appStatus } from './components/app-status.ts'
+import { preparePreview } from './components/preview.ts'
+import { connectApp } from './computer/desktop.ts'
 import { required } from './dom.ts'
 
 const html = document.documentElement
@@ -11,12 +13,14 @@ const english = html.lang === 'en'
 
 if (view === 'api' || view === 'terminal') {
   document.body.className = view
+  if (parent !== window && params.has('embedded')) connectApp()
   appStatus(root, view, english)
 } else {
   if (html.classList.contains('night-mode')) {
     required(root, '[data-light]').setAttribute('aria-label', english ? 'Light mode' : 'Modo claro')
   }
   applyProjectFilter(root, params.get('kind'))
+  preparePreview(required(root, '.monitor-preview'), required(root, '.app-links'))
 }
 
 // A missing entry point (including a failed static import) cannot handle its own error.

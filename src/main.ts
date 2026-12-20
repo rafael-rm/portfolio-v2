@@ -1,6 +1,7 @@
 import data from '../portfolio.json' with { type: 'json' }
 import type { PortfolioData } from './data.ts'
 import { appStatus } from './components/app-status.ts'
+import type { MonitorPreview } from './components/preview.ts'
 import { mountHorizon } from './components/horizon.ts'
 import type { Scene } from './computer/scene.ts'
 import { required } from './dom.ts'
@@ -8,7 +9,7 @@ import { createContext, type Context, type DesktopAction } from './context.ts'
 import { metadata } from './metadata.ts'
 import { createUI, type UI } from './components/ui.ts'
 import { renderPortfolio } from './components/portfolio.ts'
-import { connectApp, desktop } from './computer/desktop.ts'
+import { desktop } from './computer/desktop.ts'
 import {
   desktopArt,
   screenAction,
@@ -74,7 +75,7 @@ function home(ui: UI) {
   canvas.setAttribute('aria-haspopup', 'dialog')
   const btn = (selector: string) => required<HTMLButtonElement>(figure, selector)
   const mechanism = btn('[data-mechanism]')
-  const preview = required(figure, '.monitor-preview')
+  const preview = required<MonitorPreview>(figure, '.monitor-preview')
   const shortcuts = required(figure, '.app-links')
   shortcuts.onclick = (event) => {
     if (!(event.target instanceof Element) || canvas.hidden) return
@@ -195,6 +196,8 @@ function home(ui: UI) {
       if (!art) return useLinks(error)
       console.warn('3D unavailable', error)
     }
+    // Start WebGL normally, but keep a pressed link in place through its click.
+    while (preview.pendingPress) await preview.pendingPress
     // The theme or language can change while the renderer is being prepared.
     if (canvas.hidden) return
     const latest = getArt().screen
@@ -257,7 +260,6 @@ async function start() {
   updateMetadata(ui)
   let translate: ((ui: UI) => void) | undefined
   if (isApi || isTerminal) {
-    connectApp(ui)
     try {
       if (isApi) (await import('./eggs/api.ts')).api(ui)
       else (await import('./eggs/terminal.ts')).terminal(ui)
@@ -319,11 +321,6 @@ async function start() {
   for (const control of root.querySelectorAll<HTMLButtonElement>('button[data-pending]')) {
     control.disabled = false
     delete control.dataset.pending
-  }
-  if (!isApi && !isTerminal && location.hash) {
-    document.fonts.ready.then(() =>
-      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
-    )
   }
 }
 

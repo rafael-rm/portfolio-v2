@@ -41,6 +41,7 @@ export function desktop(ui: UI, getArt: () => DesktopArt) {
   const openFrames = new Map<App, HTMLIFrameElement>()
   let active: App | null = null
   let timer: number | undefined
+  let previewTrigger: HTMLElement | null = null
   for (const { name, canvas } of icons) {
     for (const section of [launch, tabs]) {
       const trigger = document.createElement('button')
@@ -170,6 +171,16 @@ export function desktop(ui: UI, getArt: () => DesktopArt) {
     timer = undefined
     stopFitting()
     minimize()
+    // The browser cannot return focus to a shortcut hidden by the first 3D frame.
+    const focused = document.activeElement
+    if (previewTrigger?.closest('[hidden]') && (focused === document.body || shell.contains(focused))) {
+      const wake = required(ui.root, '[data-wake]')
+      wake.focus({ preventScroll: true })
+      const { top, bottom } = wake.getBoundingClientRect()
+      if (top < 0 || bottom > window.innerHeight)
+        wake.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    }
+    previewTrigger = null
   })
   function onMessage(e: MessageEvent<unknown>) {
     if (!shell.open || !active || e.source !== openFrames.get(active)?.contentWindow) return
@@ -191,6 +202,7 @@ export function desktop(ui: UI, getArt: () => DesktopArt) {
     timer ??= window.setInterval(clock, 15000)
     viewport?.addEventListener('resize', fit)
     viewport?.addEventListener('scroll', fit)
+    previewTrigger = ui.root.querySelector('[data-preview]:focus')
     shell.showModal()
     if (isApp(name)) open(name, hash)
     else minimize()
@@ -230,8 +242,8 @@ export function desktop(ui: UI, getArt: () => DesktopArt) {
   return { wake, destroy }
 }
 
-export function connectApp({ embedded, modal }: UI) {
-  if (!embedded) return
+export function connectApp() {
+  const modal = required(document, 'dialog')
   document.body.classList.add('embedded')
   document.addEventListener(
     'click',

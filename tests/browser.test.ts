@@ -675,11 +675,9 @@ test('A página já chega no tema salvo e mantém o mesmo HTML até o 3D ficar p
     })
     await page.addInitScript((value) => localStorage.setItem('camadas.theme', value), theme)
     const requests = await serveSite(page)
-    const styles = Promise.withResolvers<void>()
     const main = Promise.withResolvers<void>()
     const scene = Promise.withResolvers<void>()
     for (const [pattern, gate] of [
-      ['main-*.css', styles],
       ['main-*.js', main],
       ['scene-*.js', scene],
     ] as const) {
@@ -693,12 +691,13 @@ test('A página já chega no tema salvo e mantém o mesmo HTML até o 3D ficar p
     const heading = page.locator('.layer-hero h1')
     try {
       await page.goto(web + 'portfolio/' + (lang === 'en' ? 'en/' : ''), { waitUntil: 'commit' })
-      await page.locator('link[rel=stylesheet]').waitFor({ state: 'attached' })
+      // Computed colors alone can pass while a blocking stylesheet leaves the viewport white.
+      await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length)
+      assert(!requests.some((file) => file.endsWith('.css')))
       const color = (selector: string) =>
         page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor)
       assert.equal(await color('html'), background)
-      styles.resolve()
-      await preview.waitFor()
+      await page.locator('.monitor-preview[data-ready]').waitFor()
       await heading.waitFor()
       await page.evaluate(() => document.fonts.ready)
       const title = await heading.elementHandle()
@@ -718,17 +717,12 @@ test('A página já chega no tema salvo e mantém o mesmo HTML até o 3D ficar p
       )
       const rect = await bounds(canvas)
       assert.deepEqual(await bounds(preview), rect)
-      await preview.evaluate(async (el) => {
-        const image = new Image()
-        image.src = getComputedStyle(el).backgroundImage.slice(5, -2)
-        await image.decode()
-      })
       const posters = [...new Set(requests.filter((name) => name.endsWith('.webp')))]
       assert.equal(posters.length, 1)
       assert.ok(posters[0].startsWith(`assets/monitor-${lang}-${theme}-`))
 
       main.resolve()
-      await page.waitForLoadState('domcontentloaded')
+      await page.locator('[data-wake]:enabled').waitFor()
       assert(await heading.evaluate((el, original) => el === original, title))
       assert.deepEqual(await bounds(preview), rect)
       assert.equal(await page.evaluate(() => document.body.getAnimations().length), 0)
@@ -739,7 +733,6 @@ test('A página já chega no tema salvo e mantém o mesmo HTML até o 3D ficar p
       await preview.waitFor({ state: 'detached' })
       if (await canvas.getAttribute('data-render')) assert.deepEqual(await bounds(canvas), rect)
     } finally {
-      styles.resolve()
       main.resolve()
       scene.resolve()
     }
@@ -800,6 +793,7 @@ test('O HTML publicado inclui o perfil, as duas traduções e as URLs do sitemap
     assert.equal(await p.locator('main li a').count(), data.projects.length)
     assert(await p.locator('.layer-hero h1').isVisible())
     assert(await p.locator('.monitor-preview').isVisible())
+    assert.equal(await p.locator('.monitor-preview').evaluate((el) => getComputedStyle(el).opacity), '1')
     assert.equal(await p.locator('.camadas button:visible').count(), 0)
     assert(await p.locator('.machine figcaption').isHidden())
   }
@@ -899,6 +893,7 @@ test('Os atalhos da prévia respondem antes do 3D, que inicia automaticamente', 
     try {
       await page.goto(web + 'portfolio/')
       await page.evaluate(() => document.fonts.ready)
+      await page.locator('.monitor-preview[data-ready]').waitFor()
       const poster = await bounds(page.locator('.monitor-preview'))
       const scale = Math.min(poster.width / 730, poster.height / 640)
       for (const [name, y, selector] of [
@@ -917,16 +912,202 @@ test('Os atalhos da prévia respondem antes do 3D, que inicia automaticamente', 
       await page.locator('[data-lang]').click()
       await page.locator('[data-preview=terminal]').press('Enter')
       await page.frameLocator('iframe[src*="view=terminal"]').locator('#command').waitFor()
-      await page.locator('[data-control=exit]').click()
+      // Keep the dialog open until the launcher that opened it disappears.
       assert(requests.some((file) => file.endsWith('.webp') && file.includes('monitor-en-dark')))
     } finally {
       gate.resolve()
     }
     await page.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
     assert(await page.locator('.app-links').isHidden())
+    await page.frameLocator('iframe[src*="view=terminal"]').locator('#command').press('Escape')
+    await page.locator('.shortcuts [data-open=terminal]').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('[data-wake]:focus').waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     assert(await page.locator('html.night-mode').count())
   }
+})
+
+test('O atalho pressionado continua no lugar até o clique ou o fim do toque', async (t) => {
+  for (const touch of [false, true]) {
+    const page = await openPage(t, touch ? 412 : 1366, { isMobile: touch })
+    const session = await page.context().newCDPSession(page)
+    const image = Promise.withResolvers<void>()
+    const scene = Promise.withResolvers<void>()
+    await serveSite(page)
+    for (const [pattern, gate] of [['*.webp', image], ['scene-*.js', scene]] as const) {
+      await page.route('**/assets/' + pattern, async (route) => {
+        await gate.promise
+        await route.fallback()
+      })
+    }
+    async function press(link: Locator) {
+      const rect = await bounds(link)
+      const x = rect.x + rect.width / 2
+      const y = rect.y + rect.height / 2
+      if (touch) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      } else {
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+      }
+      return async () => {
+        assert.deepEqual(await bounds(link), rect)
+        if (touch) await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        else await page.mouse.up()
+      }
+    }
+    try {
+      await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+      await page.locator('[data-wake]:enabled').waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const releaseAPI = await press(page.locator('[data-preview=api]'))
+      image.resolve()
+      await page.waitForLoadState('load')
+      await releaseAPI()
+      await page.frameLocator('iframe[src*="view=api"]').locator('.endpoint').waitFor()
+      await page.locator('[data-control=exit]').click()
+      await page.locator('.monitor-preview[data-ready]').waitFor()
+
+      // A cancelled gesture must not start an app or leave the preview locked.
+      const terminal = page.locator('[data-preview=terminal]')
+      if (touch) {
+        await press(terminal)
+        await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+        assert(await page.locator('.workspace').isHidden())
+      }
+      const releaseTerminal = await press(terminal)
+      scene.resolve()
+      if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
+        const canvas = page.locator('.machine canvas[data-render="3d"]')
+        await canvas.waitFor()
+        assert.equal(await canvas.evaluate((el) => getComputedStyle(el).opacity), '0')
+      }
+      await releaseTerminal()
+      await page.frameLocator('iframe[src*="view=terminal"]').locator('#command').waitFor()
+      await page.locator('.app-links').waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('.machine canvas').evaluate((el) => getComputedStyle(el).opacity), '1')
+    } finally {
+      image.resolve()
+      scene.resolve()
+    }
+  }
+})
+
+test('Ao fechar a prévia em tela baixa, o foco retorna a um botão visível', async (t) => {
+  for (const [width, height] of [[1280, 400], [768, 360], [320, 480]]) {
+    const page = await openPage(t, width, { viewport: { width, height } })
+    if (width === 768) await noWebGL(page)
+    await serveSite(page)
+    const scene = Promise.withResolvers<void>()
+    await page.route('**/assets/scene-*.js', async (route) => {
+      await scene.promise
+      await route.fallback()
+    })
+    const wake = page.locator('[data-wake]')
+    try {
+      await page.goto(web + 'portfolio/')
+      await page.locator('.monitor-preview[data-ready]').waitFor()
+      await page.locator('[data-preview=api]').focus()
+      await page.keyboard.press('Tab')
+      await page.locator('[data-preview=terminal]:focus').waitFor()
+      assert((await bounds(wake)).y > height, 'O botão deve começar fora da tela')
+      await page.keyboard.press('Enter')
+      await page.frameLocator('iframe').locator('#command').waitFor()
+    } finally {
+      scene.resolve()
+    }
+    await page.locator('.app-links').waitFor({ state: 'hidden' })
+    await page.frameLocator('iframe').locator('#command').press('Escape')
+    await page.locator('.shortcuts [data-open=terminal]').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('[data-wake]:focus').waitFor()
+    const button = await bounds(wake)
+    assert(button.y >= 0 && button.y + button.height <= height, `Foco fora de ${width}×${height}`)
+  }
+})
+
+test('Sem a imagem do monitor os atalhos continuam visíveis até o 3D carregar', async (t) => {
+  const page = await openPage(t, 360)
+  const requests = await serveSite(page, (file) => file.endsWith('.webp'))
+  const scene = Promise.withResolvers<void>()
+  await page.route('**/assets/scene-*.js', async (route) => {
+    await scene.promise
+    await route.fallback()
+  })
+  try {
+    await page.goto(web + 'portfolio/')
+    assert(requests.some((file) => file.endsWith('.webp')))
+    const shortcuts = page.locator('[data-preview]')
+    assert.equal(await shortcuts.count(), 2)
+    for (const link of await shortcuts.all()) {
+      assert(await link.locator('svg').isVisible())
+      assert(await link.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) > 0))
+    }
+    await page.locator('[data-preview=api]').tap()
+    await page.frameLocator('iframe').locator('.endpoint').waitFor()
+    await page.locator('[data-control=exit]').click()
+  } finally {
+    scene.resolve()
+  }
+  await page.locator('.monitor-preview').waitFor({ state: 'detached' })
+  assert(await page.locator('.app-links').isHidden())
+})
+
+test('A chegada do módulo ou da fonte não desfaz a rolagem depois de Projetos', async (t) => {
+  for (const late of ['main-*.js', 'manrope-*.woff2']) {
+    const page = await openPage(t)
+    await noWebGL(page)
+    await serveSite(page)
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/assets/' + late, async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+    const initialHash = late.endsWith('.woff2') ? '#projetos' : ''
+    try {
+      await page.goto(web + 'portfolio/' + initialHash, { waitUntil: 'domcontentloaded' })
+      if (!initialHash) await page.locator('.choices a[href="#projetos"]').click()
+      await page.waitForFunction(() =>
+        Math.abs(document.getElementById('projetos')!.getBoundingClientRect().top - 24) < 2
+      )
+      await page.mouse.wheel(0, 430)
+      await page.waitForFunction(() => document.getElementById('projetos')!.getBoundingClientRect().top < -300)
+    } finally {
+      gate.resolve()
+    }
+    await page.locator('[data-wake]:enabled').waitFor()
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise(requestAnimationFrame)
+    })
+    assert((await bounds(page.locator('#projetos'))).y < -250, late)
+  }
+})
+
+test('Esc minimiza o programa enquanto o módulo principal está pendente ou falhou', async (t) => {
+  const page = await openPage(t)
+  await noWebGL(page)
+  await serveSite(page)
+  await page.goto(web + 'portfolio/')
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/assets/main-*.js', async (route) => {
+    await gate.promise
+    await route.abort()
+  })
+  const frame = page.frameLocator('iframe[src*="view=api"]')
+  const trigger = page.locator('.shortcuts [data-open=api]')
+  try {
+    await page.locator('#projetos .route-link').click()
+    await frame.locator('[data-back]').press('Escape')
+    await trigger.waitFor()
+  } finally {
+    gate.resolve()
+  }
+  await trigger.click()
+  await frame.locator('[data-retry]').press('Escape')
+  await trigger.waitFor()
+  assert(await page.locator('.application').isHidden())
 })
 
 test('O modo 2D preserva o título, a área do computador e a posição da barra', async (t) => {
@@ -1023,7 +1204,7 @@ test('A entrada por idioma e filtro compartilhados exibe só os dados e a prévi
     } finally {
       gate.resolve()
     }
-    await page.waitForLoadState('domcontentloaded')
+    await page.locator('[data-wake]:enabled').waitFor()
     assert.equal(await page.locator('[data-kind][aria-pressed=true]').getAttribute('data-kind'), kind)
   }
 })
