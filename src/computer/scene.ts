@@ -11,7 +11,7 @@ interface Drag {
   dragged: boolean
 }
 
-export type Scene = NonNullable<ReturnType<typeof makeScene>>
+export type Scene = NonNullable<Awaited<ReturnType<typeof makeScene>>>
 
 const clamp = T.MathUtils.clamp
 function lighting(scene: T.Scene) {
@@ -63,18 +63,23 @@ function lighting(scene: T.Scene) {
   scene.environmentIntensity = 0.66
 }
 const ease = (x: number) => x * x * (3 - 2 * x)
-export function makeScene(
+// Give input and painting a turn between the CPU and GPU setup steps.
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+export async function makeScene(
   canvas: HTMLCanvasElement,
   art: DesktopArt,
   activate: (action: DesktopAction) => void,
   reduced: MediaQueryList
 ) {
+  await nextTask()
   const context = canvas.getContext('webgl2', {
     alpha: true,
     antialias: true,
     powerPreference: 'low-power',
   })
   if (!context) return null
+  await nextTask()
   const painter = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: true })
   const scene = new T.Scene()
   const maxYaw = 0.81,
@@ -101,6 +106,7 @@ export function makeScene(
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
     parts.push(m)
   })
+  await nextTask()
   const target = { angle: model.angle, tilt: model.elevation, state: 0 }
   const current = { ...target }
   const bounds = new T.Box3(),
@@ -185,7 +191,11 @@ export function makeScene(
       h = canvas.clientHeight
     if (!w || !h) return
     const scale = Math.min(2.25, 1660 / w, Math.max(1.5, devicePixelRatio))
-    painter.setSize(Math.round(w * scale), Math.round(h * scale), false)
+    const width = Math.round(w * scale)
+    const height = Math.round(h * scale)
+    // ResizeObserver also fires on registration, just after our initial paint.
+    if (ready && canvas.width === width && canvas.height === height) return
+    painter.setSize(width, height, false)
     paint()
   }
   // Three.js restores GPU resources first. An idle scene still needs a fresh frame.

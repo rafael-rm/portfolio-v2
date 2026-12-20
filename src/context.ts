@@ -1,4 +1,3 @@
-import data from '../portfolio.json' with { type: 'json' }
 import type { Language, PortfolioData, Translate } from './data.ts'
 import { required } from './dom.ts'
 import { createProfile, resources, type Profile, type Catalog, type SectionId } from './model.ts'
@@ -6,26 +5,54 @@ import { createProfile, resources, type Profile, type Catalog, type SectionId } 
 export const apps = ['api', 'terminal'] as const
 export type App = (typeof apps)[number]
 export type DesktopAction = App | 'desk'
-export interface Context {
-  root: HTMLElement
-  modal: HTMLDialogElement
+export interface Content {
   profile: Profile
   catalog: Catalog
   language: Language
   t: Translate
   labels: Record<SectionId | App | 'menu', string>
+  viewURL(view?: App): string
+}
+
+export interface Context extends Content {
+  root: HTMLElement
+  modal: HTMLDialogElement
   view: App | null
   embedded: boolean
   reduced: MediaQueryList
   initialNight: boolean
   initialFilter: string
-  viewURL(view?: App): string
   changeLanguage(): Context | void
   fromHistory(): Context | undefined
   setProjectFilter(kind: string): void
 }
 
-export function createContext(win: Window) {
+// The static pages and in-place language switches share the same localized data.
+export function createContent(data: PortfolioData, language: Language): Content {
+  const t = <T extends string>(pt: T, en: T) => (language === 'en' ? en : pt)
+  const profile = createProfile(data, language)
+  const labels = {
+    projetos: t('Projetos', 'Projects'),
+    perfil: t('Sobre', 'About'),
+    experiencia: t('Experiência', 'Experience'),
+    contato: t('Contato', 'Contact'),
+    certificados: t('Certificados', 'Certificates'),
+    tecnologias: t('Tecnologias', 'Technologies'),
+    api: t('API pessoal', 'Personal API'),
+    menu: t('Menu', 'Menu'),
+    terminal: 'Terminal',
+  }
+
+  function viewURL(view?: App) {
+    const query = new URLSearchParams({ lang: language })
+    if (view) query.set('view', view)
+    return '?' + query.toString()
+  }
+
+  return { language, t, profile, labels, catalog: resources(profile, t, labels), viewURL }
+}
+
+export function createContext(win: Window, data: PortfolioData) {
   const { document, location, history } = win
   const params = new URLSearchParams(location.search)
   // Resolve the deployment directory once, before in-page navigation changes the URL.
@@ -47,10 +74,7 @@ export function createContext(win: Window) {
     } catch {}
     return 'pt'
   }
-  let initialNight = false
-  try {
-    initialNight = win.localStorage.getItem('camadas.theme') === 'dark'
-  } catch {}
+  const initialNight = document.documentElement.classList.contains('night-mode')
   const firstLanguage = preferredLanguage()
   let activeFilter = params.get('kind') || 'all'
 
@@ -106,38 +130,12 @@ export function createContext(win: Window) {
   }
 
   function localized(language: Language): Context {
-    const t = <T extends string>(pt: T, en: T) => (language === 'en' ? en : pt)
-    // The build validates the JSON before embedding it in the browser bundle.
-    const profile = createProfile(data as PortfolioData, language)
-    const labels = {
-      projetos: t('Projetos', 'Projects'),
-      perfil: t('Sobre', 'About'),
-      experiencia: t('Experiência', 'Experience'),
-      contato: t('Contato', 'Contact'),
-      certificados: t('Certificados', 'Certificates'),
-      tecnologias: t('Tecnologias', 'Technologies'),
-      api: t('API pessoal', 'Personal API'),
-      menu: t('Menu', 'Menu'),
-      terminal: 'Terminal',
-    }
-
-    function viewURL(view?: App) {
-      const query = new URLSearchParams({ lang: language })
-      if (view) query.set('view', view)
-      return '?' + query.toString()
-    }
-
     return {
+      ...createContent(data, language),
       root,
       modal,
-      t,
-      profile,
-      labels,
-      language,
       initialNight,
-      catalog: resources(profile, t, labels),
-      viewURL,
-      changeLanguage: () => changeLanguage(t('en', 'pt')),
+      changeLanguage: () => changeLanguage(language === 'pt' ? 'en' : 'pt'),
       fromHistory: () => fromHistory(language),
       embedded,
       reduced,

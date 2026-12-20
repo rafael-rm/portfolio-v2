@@ -41,6 +41,8 @@ npm run dev
 
 Run `npm run typecheck` to check TypeScript types. `npm run build` checks types and builds the site. `npm run test:all` also runs the unit and browser tests.
 
+After changing the monitor or wallpaper, run `npm run previews` to regenerate the previews for both themes and languages and rebuild the site.
+
 ---
 
 [Ler em português](README.pt-BR.md)

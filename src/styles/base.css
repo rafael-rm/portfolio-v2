@@ -334,43 +334,28 @@ dialog .tags {
 [hidden] {
   display: none !important;
 }
-.api .static-profile,
-.terminal .static-profile {
-  display: none;
+.app-status {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 20px;
+  padding: 16px;
+  min-height: 100dvh;
 }
 .app-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 100dvh;
   color: var(--action);
-  font:
-    500 14px Jet,
-    monospace;
+  font: 500 16px/1.5 DM, sans-serif;
   letter-spacing: normal;
 }
-.static-profile {
-  padding-block: 6vh;
+.app-status > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
 }
-.static-profile p,
-.static-profile h2 {
-  margin-block: 1em;
-}
-.static-profile a {
-  display: inline;
-  margin-right: 8px;
-  text-decoration: underline;
-}
-.app-error {
-  padding: 12vh 6vw;
-  text-align: center;
-}
-.app-error p {
-  margin: 1rem auto;
-}
-.app-error [data-retry] {
-  margin-inline-end: 18px;
+.app-status [data-back] {
+  min-height: 42px;
 }
 .courses {
   margin: 0;

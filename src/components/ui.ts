@@ -1,7 +1,8 @@
-import type { Context } from '../context.ts'
+import type { Content, Context } from '../context.ts'
 import type { Project, SectionId } from '../model.ts'
 import { required } from '../dom.ts'
 
+export type Markup = ReturnType<typeof createMarkup>
 export type UI = ReturnType<typeof createUI>
 
 const paths: Record<string, string> = {
@@ -50,11 +51,11 @@ export function escapeText(value: unknown) {
     .replaceAll("'", '&#39;')
 }
 
-export function createUI(context: Context) {
-  const { t, profile, labels, modal, viewURL } = context
+export function createMarkup(content: Content, prerender = false) {
+  const pending = prerender ? ' disabled data-pending' : ''
+  const { t, profile, labels, viewURL } = content
   const {
     jobs,
-    projects,
     certificates,
     contact: { email, github, linkedin },
   } = profile
@@ -71,13 +72,13 @@ export function createUI(context: Context) {
   function lang() {
     const code = t('EN', 'PT')
     const label = t('Switch to English', 'Mudar para português')
-    return `<button class="lang" data-lang lang="${t('en', 'pt-BR')}" aria-label="${code} — ${label}">${icon('globe', 16)} ${code}</button>`
+    return `<button${pending} class="lang" data-lang lang="${t('en', 'pt-BR')}" aria-label="${code} — ${label}">${icon('globe', 16)} ${code}</button>`
   }
   function nav(items: SectionId[]) {
     const links = items.map((id) => `<a href="#${id}">${labels[id]}</a>`).join('')
     return `<nav>${links}</nav>
-      <div class="preferences"><button data-light></button>${lang()}</div>
-      <button class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
+      <div class="preferences"><button${pending} data-light aria-label="${t('Modo escuro', 'Dark mode')}">${icon('moon', 18)}${icon('sun', 18)}</button>${lang()}</div>
+      <button${pending} class="menu" aria-label="Menu" data-menu>${icon('menu', 24)}</button>`
   }
   function tags(items: string[]) {
     return `<div class="tags">${items.map((item) => `<span>${escapeText(item)}</span>`).join('')}</div>`
@@ -101,9 +102,38 @@ export function createUI(context: Context) {
     const hint = t('Copiar e-mail', 'Copy email')
     return `<div class="mail-tools">
  <a href="mailto:${escapeText(email)}">${icon('mail', 18)}${escapeText(email)}</a>
- <button data-email title="${hint}" aria-label="${hint}">${icon('copy', 15)}</button>
+ <button${pending} data-email title="${hint}" aria-label="${hint}">${icon('copy', 15)}</button>
  <span role="status"></span></div>`
   }
+  function courses(items = certificates) {
+    if (!items.length)
+      return `<p>${t('Nenhum certificado cadastrado.', 'No certificates yet.')}</p>`
+    return `<ul class="courses">${items.map((c) => `<li>${icon('award', 24)}<div><b>${escapeText(c.title)}</b><span>${escapeText(c.issuer)} / <time datetime="${c.issuedAt}">${c.issuedAtLabel}</time></span>${c.id ? `<small>${escapeText(c.id)}</small>` : ''}</div></li>`).join('')}</ul>`
+  }
+  return {
+    ...content,
+    pending,
+    icon,
+    escapeText,
+    heading,
+    returnLink,
+    link,
+    lang,
+    nav,
+    tags,
+    projectLink,
+    jobList,
+    socials,
+    mailTools,
+    courses,
+  }
+}
+
+export function createUI(context: Context) {
+  const markup = createMarkup(context)
+  const { t, modal, profile } = context
+  const { projects, contact: { email } } = profile
+  const { tags, projectLink } = markup
   const copyTimers = new WeakMap<HTMLElement, number>()
   async function copyAddress(button: HTMLElement) {
     const status = button.nextElementSibling
@@ -142,29 +172,5 @@ export function createUI(context: Context) {
       'project-detail'
     )
   }
-
-  function courses(items = certificates) {
-    if (!items.length)
-      return `<p>${t('Nenhum certificado cadastrado.', 'No certificates yet.')}</p>`
-    return `<ul class="courses">${items.map((c) => `<li>${icon('award', 24)}<div><b>${escapeText(c.title)}</b><span>${escapeText(c.issuer)} / <time datetime="${c.issuedAt}">${c.issuedAtLabel}</time></span>${c.id ? `<small>${escapeText(c.id)}</small>` : ''}</div></li>`).join('')}</ul>`
-  }
-  return {
-    ...context,
-    icon,
-    escapeText,
-    heading,
-    returnLink,
-    link,
-    lang,
-    nav,
-    tags,
-    projectLink,
-    jobList,
-    socials,
-    mailTools,
-    copyAddress,
-    showDialog,
-    openProject,
-    courses,
-  }
+  return { ...context, ...markup, copyAddress, showDialog, openProject }
 }

@@ -5,7 +5,7 @@ export function mountHorizon(canvas: HTMLCanvasElement) {
 
   let previousTheme: boolean | undefined
   const redraw = () => {
-    const dark = document.body.classList.contains('night-mode')
+    const dark = document.documentElement.classList.contains('night-mode')
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
     const scale = Math.min(window.devicePixelRatio || 1, 2)
@@ -26,7 +26,7 @@ export function mountHorizon(canvas: HTMLCanvasElement) {
     (entries) => {
       if (entries.at(-1)?.isIntersecting) {
         size.observe(canvas)
-        theme.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+        theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
       } else {
         size.disconnect()
         theme.disconnect()

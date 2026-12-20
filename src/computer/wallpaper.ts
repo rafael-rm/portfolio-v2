@@ -324,14 +324,22 @@ export function wallpaper(night: boolean) {
   c.save()
   inlet(c, random, night)
   c.restore()
-  // Fine dither keeps the sky and polished surfaces smooth on low-depth screens.
-  const pixels = c.getImageData(0, 0, 1680, 1050)
-  const power = 7
+  // Blend a small noise tile instead of reading the full 1.76 MP canvas back
+  // from the GPU. Overlay preserves the darkest and brightest colors.
+  const tile = surface(192, 192)
+  const pixels = tile.createImageData(192, 192)
   for (let i = 0; i < pixels.data.length; i += 4) {
-    const v = (random() - 0.5) * power
-    for (let k = 0; k < 3; k++) pixels.data[i + k] += v
+    const v = random() * 255
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v
+    pixels.data[i + 3] = 7
   }
-  c.putImageData(pixels, 0, 0)
+  tile.putImageData(pixels, 0, 0)
+  const grain = c.createPattern(tile.canvas, 'repeat')
+  if (grain) {
+    c.globalCompositeOperation = 'overlay'
+    c.fillStyle = grain
+    c.fillRect(0, 0, c.canvas.width, c.canvas.height)
+  }
   return c.canvas
 }
 function shortcut(c: Surface, icon: HTMLCanvasElement, caption: string, x: number, y: number) {

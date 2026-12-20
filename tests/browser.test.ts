@@ -1,31 +1,16 @@
 import { test, before, after, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import {
-  chromium,
-  type Browser,
-  type BrowserContextOptions,
-  type Locator,
-  type Page,
-} from 'playwright-core'
+import type { Browser, BrowserContextOptions, Locator, Page } from 'playwright-core'
+import { launchBrowser, preserveWebGLBuffer } from '../scripts/browser.ts'
 import { data } from './portfolio-data.ts'
 
 const portable = new URL('../index.html', import.meta.url).href
 const web = 'https://portfolio.test/'
 let browser: Browser
 before(async () => {
-  const executablePath =
-    process.env.CHROMIUM_PATH ||
-    [
-      'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-      'C:/Program Files/Google/Chrome/Application/chrome.exe',
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/usr/bin/google-chrome',
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser',
-    ].find((file) => existsSync(file))
-  browser = await chromium.launch({ headless: true, executablePath })
+  browser = await launchBrowser()
 })
 after(async () => browser?.close())
 
@@ -199,6 +184,10 @@ test('Reabrir por um atalho antes do evento de fechamento mantém o programa vis
 test('O histórico cheio não comprime o campo de comando nem corta os atalhos', async (t) => {
   const p = await openPage(t, 1366)
   await noWebGL(p)
+  // Resize the layout before any visualViewport notifications reach the app.
+  await p.addInitScript(() => {
+    window.visualViewport?.addEventListener('resize', (event) => event.stopImmediatePropagation())
+  })
   await p.goto(portable + '?lang=pt')
   await p.locator('[data-wake]').click()
   await p.locator('.shortcuts [data-open=terminal]').click()
@@ -222,7 +211,8 @@ test('O histórico cheio não comprime o campo de comando nem corta os atalhos',
     assert(await nav.evaluate((el) => el.scrollHeight === el.clientHeight))
     const bar = await bounds(nav)
     const field = await bounds(input)
-    assert(field.y + field.height <= bar.y && bar.y + bar.height <= height)
+    assert(field.y + field.height <= bar.y, `Campo sobre os atalhos em ${width}×${height}`)
+    assert(bar.y + bar.height <= height, `Atalhos fora da tela em ${width}×${height}`)
   }
   await nav.locator('[data-command="help"]').click()
   assert.match(await terminal.locator('.echo').last().innerText(), /help$/)
@@ -299,7 +289,7 @@ test('O tema fica ao lado do idioma e a barra mantém apenas abrir e inclinar', 
     assert.equal(await page.locator('.topbar [data-light] + [data-lang]').count(), 1)
     assert.equal(await theme.getAttribute('aria-label'), mobile ? 'Dark mode' : 'Modo escuro')
     assert.equal(await theme.innerText(), '')
-    assert(await theme.locator('svg').isVisible())
+    assert.equal(await theme.locator('svg:visible').count(), 1)
     const left = await bounds(theme)
     const right = await bounds(language)
     assert(left.x + left.width <= right.x && right.x + right.width <= width)
@@ -322,7 +312,7 @@ test('O tema fica ao lado do idioma e a barra mantém apenas abrir e inclinar', 
     }
     assert.equal(await tilt.getAttribute('aria-pressed'), 'true')
     await theme.click()
-    assert(await page.locator('body.night-mode').count())
+    assert(await page.locator('html.night-mode').count())
     assert.equal(await tilt.getAttribute('aria-pressed'), 'true')
     if (mobile) await tilt.tap()
     else await tilt.press('Space')
@@ -382,6 +372,9 @@ test('A barra do navegador pode recolher sem deslocar o topo ou redimensionar o 
 
 test('O toque vertical sobre o computador rola a página e o horizontal gira o modelo', async (t) => {
   const p = await openPage(t, 360, { isMobile: true, deviceScaleFactor: 2 })
+  // Read the rendered pixels directly: the compositor can round the shadow
+  // differently after a scroll, even without a new WebGL draw call.
+  await p.addInitScript(preserveWebGLBuffer)
   await p.goto(portable)
   const canvas = p.locator('.machine canvas')
   await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
@@ -400,13 +393,17 @@ test('O toque vertical sobre o computador rola a página e o horizontal gira o m
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
-  const initial = await canvas.screenshot()
+  const frame = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const position = await bounds(canvas)
+  const initial = await frame()
   await p.evaluate(() => scrollTo({ top: 70, behavior: 'instant' }))
   await swipe(3, 120)
   await p.waitForFunction(() => scrollY === 0)
-  assert.ok(initial.equals(await canvas.screenshot()), 'O computador se moveu ao rolar')
+  assert.deepEqual(await bounds(canvas), position)
+  assert.ok(initial === await frame(), 'O computador se moveu ao rolar')
   await swipe(-100, 3)
-  assert.ok(!initial.equals(await canvas.screenshot()), 'O giro horizontal não respondeu')
+  await p.evaluate(() => new Promise(requestAnimationFrame))
+  assert.ok(initial !== await frame(), 'O giro horizontal não respondeu')
 })
 
 test('A recuperação do WebGL redesenha a cena ociosa sem clique', async (t) => {
@@ -476,7 +473,7 @@ test('A troca PT/EN mantém o mesmo monitor 3D, a inclinação e o tema', async 
       )
     )
     assert.equal(await tilt.getAttribute('aria-pressed'), 'true')
-    assert(await p.locator('body.night-mode').count())
+    assert(await p.locator('html.night-mode').count())
     assert.equal(await p.locator('[data-wake]').innerText(), open)
     await p.locator('[data-wake]').click()
     assert.equal(await p.locator('.shortcuts [data-open=api] span').innerText(), shortcut)
@@ -514,7 +511,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   const theme = p.locator('.topbar [data-light]')
   await theme.tap()
   assert.equal(await theme.getAttribute('aria-label'), 'Light mode')
-  assert(await p.locator('body.night-mode').count())
+  assert(await p.locator('html.night-mode').count())
   await checkIcons()
   assert.equal(await p.locator('html').getAttribute('lang'), 'en')
   assert.equal(await p.locator('[property="og:locale"]').getAttribute('content'), 'en_US')
@@ -539,7 +536,7 @@ test('A versão publicada troca de idioma sem navegar e preserva o filtro e os m
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projetos')
   assert.equal(await theme.getAttribute('aria-label'), 'Modo claro')
   await theme.tap()
-  assert.equal(await p.locator('body.night-mode').count(), 0)
+  assert.equal(await p.locator('html.night-mode').count(), 0)
   assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'), data.siteUrl)
   await p.goForward()
   assert.equal(await p.locator('#projetos h2').innerText(), 'Projects')
@@ -588,7 +585,7 @@ test('API e Terminal publicados dispensam o Three.js e a API direta mantém Volt
   await p.goto(web + 'portfolio/?view=terminal')
   await p.locator('#command').waitFor()
   assert(await p.getByRole('button', { name: /^clear\b/i }).isVisible())
-  assert.ok(!requests.some((file) => file.includes('/scene-')))
+  assert.ok(!requests.some((file) => file.includes('/scene-') || file.endsWith('.webp')))
   await p.goto(web + 'portfolio/')
   await p.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
   assert.ok(requests.some((file) => file.includes('/scene-')))
@@ -666,6 +663,113 @@ test('O papel de parede acompanha o tema no monitor, na área de trabalho e no T
   assert.equal(await desktopSky(), desktopDay)
 })
 
+test('A página já chega no tema salvo e mantém o mesmo HTML até o 3D ficar pronto', async (t) => {
+  for (const [lang, theme, width, height, background] of [
+    ['pt', 'dark', 412, 914, 'rgb(16, 22, 34)'],
+    ['en', 'light', 1366, 850, 'rgb(245, 247, 250)'],
+  ] as const) {
+    const page = await openPage(t, width, {
+      viewport: { width, height },
+      isMobile: width < 600,
+      reducedMotion: 'no-preference',
+    })
+    await page.addInitScript((value) => localStorage.setItem('camadas.theme', value), theme)
+    const requests = await serveSite(page)
+    const styles = Promise.withResolvers<void>()
+    const main = Promise.withResolvers<void>()
+    const scene = Promise.withResolvers<void>()
+    for (const [pattern, gate] of [
+      ['main-*.css', styles],
+      ['main-*.js', main],
+      ['scene-*.js', scene],
+    ] as const) {
+      await page.route('**/assets/' + pattern, async (route) => {
+        await gate.promise
+        await route.fallback()
+      })
+    }
+    const preview = page.locator('.monitor-preview')
+    const canvas = page.locator('.machine canvas')
+    const heading = page.locator('.layer-hero h1')
+    try {
+      await page.goto(web + 'portfolio/' + (lang === 'en' ? 'en/' : ''), { waitUntil: 'commit' })
+      await page.locator('link[rel=stylesheet]').waitFor({ state: 'attached' })
+      const color = (selector: string) =>
+        page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor)
+      assert.equal(await color('html'), background)
+      styles.resolve()
+      await preview.waitFor()
+      await heading.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const title = await heading.elementHandle()
+      assert.equal(
+        await page.locator('#projetos h2').innerText(),
+        lang === 'pt' ? 'Projetos' : 'Projects'
+      )
+      assert.equal(
+        await page.locator('.career-path details').count(),
+        data.experience.flatMap((job) => job.positions).length
+      )
+      assert.equal(await color('body'), background)
+      assert.equal(await page.locator('#portfolio button:enabled').count(), 0)
+      assert.equal(
+        await page.locator('[data-light]').getAttribute('aria-label'),
+        theme === 'dark' ? 'Modo claro' : 'Dark mode'
+      )
+      const rect = await bounds(canvas)
+      assert.deepEqual(await bounds(preview), rect)
+      await preview.evaluate(async (el) => {
+        const image = new Image()
+        image.src = getComputedStyle(el).backgroundImage.slice(5, -2)
+        await image.decode()
+      })
+      const posters = [...new Set(requests.filter((name) => name.endsWith('.webp')))]
+      assert.equal(posters.length, 1)
+      assert.ok(posters[0].startsWith(`assets/monitor-${lang}-${theme}-`))
+
+      main.resolve()
+      await page.waitForLoadState('domcontentloaded')
+      assert(await heading.evaluate((el, original) => el === original, title))
+      assert.deepEqual(await bounds(preview), rect)
+      assert.equal(await page.evaluate(() => document.body.getAnimations().length), 0)
+      assert.equal(await page.locator('[data-pending]').count(), 0)
+      assert(await page.locator('[data-mechanism]').isDisabled())
+      scene.resolve()
+      await page.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+      await preview.waitFor({ state: 'detached' })
+      if (await canvas.getAttribute('data-render')) assert.deepEqual(await bounds(canvas), rect)
+    } finally {
+      styles.resolve()
+      main.resolve()
+      scene.resolve()
+    }
+  }
+})
+
+test('Sem acesso ao armazenamento, os links de projetos e o tema continuam funcionando', async (t) => {
+  const page = await openPage(t)
+  await serveSite(page)
+  await noWebGL(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(web + 'portfolio/')
+  await page.locator('.machine.no-gl').waitFor()
+  assert.equal(await page.locator('.monitor-preview').count(), 0)
+  await page.locator('[data-light]').click()
+  assert(await page.locator('html.night-mode').count())
+  if (data.projects.length) {
+    const link = page.locator('[data-project]').first()
+    const address = await link.getAttribute('href')
+    await link.click()
+    assert.equal(await page.locator('dialog[open] .action').getAttribute('href'), address)
+  }
+})
+
 test('O HTML publicado inclui o perfil, as duas traduções e as URLs do sitemap sem JavaScript', async (t) => {
   const p = await browser.newPage({ javaScriptEnabled: false })
   t.after(() => p.close())
@@ -694,6 +798,10 @@ test('O HTML publicado inclui o perfil, as duas traduções e as URLs do sitemap
       data.siteUrl + 'assets/site-icon.png'
     )
     assert.equal(await p.locator('main li a').count(), data.projects.length)
+    assert(await p.locator('.layer-hero h1').isVisible())
+    assert(await p.locator('.monitor-preview').isVisible())
+    assert.equal(await p.locator('.camadas button:visible').count(), 0)
+    assert(await p.locator('.machine figcaption').isHidden())
   }
 })
 
@@ -779,6 +887,160 @@ test('GET e Executar ficam em uma linha mesmo em rotas longas', async (t) => {
   }
 })
 
+test('Os atalhos da prévia respondem antes do 3D, que inicia automaticamente', async (t) => {
+  for (const [width, height] of [[412, 914], [1366, 850]]) {
+    const page = await openPage(t, width, { viewport: { width, height } })
+    const requests = await serveSite(page)
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/assets/scene-*.js', async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+    try {
+      await page.goto(web + 'portfolio/')
+      await page.evaluate(() => document.fonts.ready)
+      const poster = await bounds(page.locator('.monitor-preview'))
+      const scale = Math.min(poster.width / 730, poster.height / 640)
+      for (const [name, y, selector] of [
+        ['api', 109, '.endpoint'],
+        ['terminal', 202, '#command'],
+      ] as const) {
+        // Hit the icon in the baked image, independently of the link's bounding box.
+        const x = poster.x + (poster.width - 730 * scale) / 2 + 155 * scale
+        const top = poster.y + (poster.height - 640 * scale) / 2 + y * scale
+        if (width < 600) await page.touchscreen.tap(x, top)
+        else await page.mouse.click(x, top)
+        await page.frameLocator('iframe[src*="view=' + name + '"]').locator(selector).waitFor()
+        await page.locator('[data-control=exit]').click()
+      }
+      await page.locator('[data-light]').click()
+      await page.locator('[data-lang]').click()
+      await page.locator('[data-preview=terminal]').press('Enter')
+      await page.frameLocator('iframe[src*="view=terminal"]').locator('#command').waitFor()
+      await page.locator('[data-control=exit]').click()
+      assert(requests.some((file) => file.endsWith('.webp') && file.includes('monitor-en-dark')))
+    } finally {
+      gate.resolve()
+    }
+    await page.locator('.machine.no-gl,.machine canvas[data-render="3d"]').first().waitFor()
+    assert(await page.locator('.app-links').isHidden())
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    assert(await page.locator('html.night-mode').count())
+  }
+})
+
+test('O modo 2D preserva o título, a área do computador e a posição da barra', async (t) => {
+  for (const [width, height] of [[412, 914], [1366, 850]]) {
+    const page = await openPage(t, width, { viewport: { width, height } })
+    await noWebGL(page)
+    const requests = await serveSite(page)
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/assets/scene-*.js', async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+    const layout = () =>
+      page.locator('.layer-hero h1, .monitor-stage, .machine figcaption').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect()
+          return [x, y, width, height]
+        })
+      )
+    await page.goto(web + 'portfolio/')
+    await page.evaluate(() => document.fonts.ready)
+    const before = await layout()
+    gate.resolve()
+    await page.locator('.machine.no-gl').waitFor()
+    assert.equal(before.length, 3)
+    assert.deepEqual(await layout(), before)
+    assert(!requests.some((file) => file.includes('jetbrains-mono')))
+    const font = page.waitForRequest('**/assets/jetbrains-mono-*.woff2')
+    await page.locator('.choices a[href="#projetos"]').click()
+    await font
+  }
+})
+
+test('Com o módulo principal indisponível, API e Terminal permitem voltar e tentar de novo', async (t) => {
+  for (const [app, path, loading, retry, ready] of [
+    ['api', '', 'Carregando API pessoal…', 'Tentar novamente', '.endpoint'],
+    ['terminal', 'en/', 'Loading Terminal…', 'Try again', '#command'],
+  ]) {
+    const page = await openPage(t)
+    const requests = await serveSite(page)
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/assets/main-*.js', async (route) => {
+      await gate.promise
+      await route.abort()
+    }, { times: 1 })
+
+    try {
+      await page.goto(web + 'portfolio/' + path + '?view=' + app, { waitUntil: 'commit' })
+      const status = page.locator('.app-status [role=status]')
+      await status.waitFor()
+      assert.equal(await status.innerText(), loading)
+      assert(await page.locator('.app-status .return-link').isVisible())
+      assert(await page.locator('.layer-hero').isHidden())
+    } finally {
+      gate.resolve()
+    }
+    const button = page.getByRole('button', { name: retry })
+    await button.waitFor()
+    assert(await page.getByRole('alert').isVisible())
+    assert(!requests.some((file) => file.includes('/scene-') || file.endsWith('.webp')))
+    await button.click()
+    await page.locator(ready).waitFor()
+    assert.equal(await page.locator('.app-status').count(), 0)
+  }
+})
+
+test('A entrada por idioma e filtro compartilhados exibe só os dados e a prévia corretos', async (t) => {
+  if (!data.projects.length) return t.skip('Sem projetos')
+  const kind = data.projects[0].kind
+  for (const [from, to, lang] of [['', 'en/', 'en'], ['en/', '', 'pt']]) {
+    const page = await openPage(t)
+    const requests = await serveSite(page)
+    const gate = Promise.withResolvers<void>()
+    await page.route('**/assets/main-*.js', async (route) => {
+      await gate.promise
+      await route.fallback()
+    })
+    try {
+      const suffix = '?kind=' + kind + '&ref=test#projetos'
+      const base = web + 'portfolio/'
+      await page.goto(base + from + suffix.replace('?', '?lang=' + lang + '&'), {
+        waitUntil: 'commit',
+      })
+      await page.waitForURL(base + to + suffix, { waitUntil: 'commit' })
+      await page.locator('.monitor-preview').waitFor()
+      await page.locator('[data-kind="' + kind + '"][aria-pressed=true]').waitFor()
+      assert.equal(await page.locator('#portfolio').getAttribute('data-language'), lang)
+      assert.equal(
+        await page.locator('[data-project]:visible').count(),
+        data.projects.filter((item) => item.kind === kind).length
+      )
+      const posters = requests.filter((name) => name.endsWith('.webp'))
+      assert(posters.length > 0 && posters.every((name) => name.includes('monitor-' + lang + '-')))
+    } finally {
+      gate.resolve()
+    }
+    await page.waitForLoadState('domcontentloaded')
+    assert.equal(await page.locator('[data-kind][aria-pressed=true]').getAttribute('data-kind'), kind)
+  }
+})
+
+test('A home mantém os links e oferece recuperação se o módulo principal falhar', async (t) => {
+  const page = await openPage(t, 412)
+  await serveSite(page, (file) => file.startsWith('assets/main-') && file.endsWith('.js'))
+  await page.goto(web + 'portfolio/')
+  assert(await page.locator('.home-retry').isVisible())
+  assert.equal(await page.locator('#portfolio button:enabled:not(.home-retry)').count(), 0)
+  assert(await page.locator('.choices a[href="#projetos"]').isVisible())
+  await page.locator('[data-preview=api]').click()
+  await page.locator('.app-status [data-retry]').waitFor()
+  await page.locator('.app-status .return-link').click()
+  await page.locator('.layer-hero').waitFor()
+})
+
 test('API e Terminal mostram o carregamento localizado sem expor o perfil estático', async (t) => {
   for (const [app, path, message, ready] of [
     ['api', '', 'Carregando API pessoal…', '.endpoint'],
@@ -796,7 +1058,7 @@ test('API e Terminal mostram o carregamento localizado sem expor o perfil estát
       const loading = p.getByRole('status')
       await loading.waitFor()
       assert.equal(await loading.innerText(), message)
-      assert.equal(await p.locator('.static-profile:visible').count(), 0)
+      assert.equal(await p.locator('.layer-hero:visible').count(), 0)
     } finally {
       gate.resolve()
     }
@@ -839,10 +1101,10 @@ test('Links diretos abrem API e Terminal mesmo sem desenho 2D', async (t) => {
   })
   const site = web + 'portfolio/en/'
   await p.goto(site)
-  await p.locator('.machine .app-links a').first().waitFor()
+  await p.locator('.machine.links-only .app-links a').first().waitFor()
   assert(await p.locator('.machine figcaption').isHidden())
   await p.locator('.topbar [data-light]').tap()
-  assert(await p.locator('body.night-mode').count())
+  assert(await p.locator('html.night-mode').count())
   await p.locator('#projetos .route-link').click()
   assert.equal(await p.locator('.endpoint b').innerText(), '/v1/projects')
   await p.goto(site)

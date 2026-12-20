@@ -118,7 +118,10 @@ export function desktop(ui: UI, getArt: () => DesktopArt) {
   const viewport = window.visualViewport
   function fit() {
     if (!viewport?.height) return
-    shell.style.setProperty('--available', viewport.height + 'px')
+    // Let CSS track layout resizes synchronously. Only override 100dvh for a
+    // different visual viewport (e.g. a keyboard that overlays the page).
+    if (viewport.height === window.innerHeight) shell.style.removeProperty('--available')
+    else shell.style.setProperty('--available', viewport.height + 'px')
     shell.style.setProperty('--viewport-top', viewport.offsetTop + 'px')
   }
   function stopFitting() {

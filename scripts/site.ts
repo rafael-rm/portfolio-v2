@@ -5,18 +5,13 @@ import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises'
 import { join, basename, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validate } from './validate.ts'
-import { createProfile, type Profile } from '../src/model.ts'
+import { createContent } from '../src/context.ts'
+import { createMarkup, escapeText as escape } from '../src/components/ui.ts'
+import { portfolioHTML } from '../src/components/portfolio.ts'
 import { metadata, pageUrls } from '../src/metadata.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dev = process.argv.includes('--dev')
-const escape = (s: string) =>
-  s
-    .replaceAll('&', '&amp;')
-    .replaceAll('"', '&quot;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-
 const entryPoint = 'src/main.ts'
 
 async function compile(raw: PortfolioData, portable: boolean) {
@@ -34,7 +29,10 @@ async function compile(raw: PortfolioData, portable: boolean) {
     chunkNames: '[name]-[hash]',
     assetNames: dev ? '[name]' : '[name]-[hash]',
     target: 'es2022',
-    loader: { '.woff2': portable ? 'dataurl' : 'file' },
+    loader: {
+      '.woff2': portable ? 'dataurl' : 'file',
+      '.webp': portable ? 'dataurl' : 'file',
+    },
     plugins: [
       {
         name: 'portfolio',
@@ -68,26 +66,19 @@ ${locations.map((url) => `  <url><loc>${escape(url)}</loc></url>`).join('\n')}
   ])
 }
 
-function staticProfile(profile: Profile, lang: Language) {
-  const { name, role, intro, about, projects, contact } = profile
-  const list = projects
-    .map(
-      (project) =>
-        `<li><a href="${escape(project.url)}">${escape(project.name)}</a> — ${escape(project.summary)}</li>`
-    )
-    .join('')
-  return `<main class="static-profile wrap">
-  <h1>${escape(name)} · ${escape(role)}</h1>
-  <p>${escape(intro)}</p><p>${escape(about)}</p>
-  ${list ? `<h2>${lang === 'en' ? 'Projects' : 'Projetos'}</h2><ul>${list}</ul>` : ''}
-  <a href="mailto:${escape(contact.email)}">${escape(contact.email)}</a>
-  <a href="${escape(contact.github)}">GitHub</a>
-  <a href="${escape(contact.linkedin)}">LinkedIn</a>
-</main>`
-}
-
 async function render(raw: PortfolioData, portable = false) {
-  const { outputFiles, metafile } = await compile(raw, portable)
+  const [{ outputFiles, metafile }, startup] = await Promise.all([
+    compile(raw, portable),
+    build({
+      absWorkingDir: root,
+      entryPoints: ['src/startup.ts'],
+      bundle: true,
+      format: 'iife',
+      write: false,
+      minify: !dev,
+      target: 'es2022',
+    }),
+  ])
   const assets = new Map<string, string | Uint8Array>(
     outputFiles.map((file) => [basename(file.path), file.contents])
   )
@@ -112,9 +103,33 @@ async function render(raw: PortfolioData, portable = false) {
     fonts.map((file) => readFile(join(root, file.replace(/\.woff2$/, '-LICENSE.txt')), 'utf8'))
   )
   licenses.push(await readFile(new URL('../LICENSE', import.meta.resolve('three')), 'utf8'))
+  function preloadHero(lang: Language, prefix: string) {
+    if (portable) return ''
+    function asset(source: string) {
+      const match = Object.entries(metafile.outputs).find(([, output]) => source in output.inputs)
+      if (!match) throw new Error('Missing preview asset: ' + source)
+      return JSON.stringify(prefix + 'assets/' + basename(match[0]))
+    }
+    const light = asset(`src/assets/monitor-${lang}-light.webp`)
+    const dark = asset(`src/assets/monitor-${lang}-dark.webp`)
+    const font = asset('src/assets/fonts/manrope.woff2')
+    return `
+    if (!root.dataset.view && !root.hasAttribute('data-redirect')) {
+      const preload = (as, href) => {
+        const link = document.createElement('link')
+        link.rel = 'preload'
+        link.as = as
+        link.href = new URL(href, document.baseURI).href
+        if (as === 'font') link.crossOrigin = 'anonymous'
+        document.head.append(link)
+      }
+      preload('font', ${font})
+      preload('image', root.classList.contains('night-mode') ? ${dark} : ${light})
+    }`
+  }
   function page(lang: Language, prefix = './') {
-    const profile = createProfile(raw, lang)
-    const seo = metadata(profile, lang)
+    const content = createContent(raw, lang)
+    const seo = metadata(content.profile, lang)
     const alternate = { ...seo.urls, 'x-default': seo.urls['pt-BR'] }
     const meta = Object.entries(seo.tags).map(([key, value]) => {
       const attribute = /^(og|profile):/.test(key) ? 'property' : 'name'
@@ -134,12 +149,47 @@ async function render(raw: PortfolioData, portable = false) {
       : `<link rel="stylesheet" href="${prefix}assets/${basename(cssBundle)}">`
     const script = portable
       ? `<script>${inline('main.js')}</script>`
-      : `<script type="module" src="${prefix}assets/${basename(entry)}"></script>`
+      : `<script type="module" data-entry src="${prefix}assets/${basename(entry)}"></script>`
     return `<!doctype html>
 <html lang="${seo.lang}"${portable ? '' : ' data-site-root="' + prefix + '"'}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<script>
+  // Apply the saved theme before the stylesheet and the first paint.
+  {
+    const root = document.documentElement
+    const url = new URL(location.href)
+    const view = url.searchParams.get('view')
+    const language = url.searchParams.get('lang')
+    // Older shared URLs can specify a language different from their static page.
+    if (root.dataset.siteRoot && (language === 'pt' || language === 'en') &&
+        language !== (root.lang === 'en' ? 'en' : 'pt')) {
+      root.dataset.redirect = ''
+      const base = new URL(root.dataset.siteRoot, url)
+      url.pathname = new URL(language === 'en' ? 'en/' : './', base).pathname
+      url.searchParams.delete('lang')
+      location.replace(url)
+    }
+    if (view === 'api' || view === 'terminal') root.dataset.view = view
+    try {
+      if (localStorage.getItem('camadas.theme') === 'dark') root.classList.add('night-mode')
+    } catch {}${preloadHero(lang, prefix)}
+  }
+</script>
+<style>
+  html { --home-bg: #f5f7fa }
+  html.night-mode { --home-bg: #101622 }
+  html:not([data-view]) { background: var(--home-bg) }
+  html.night-mode:not([data-view]) { color-scheme: dark }
+  html[data-redirect] body, html[data-view] .camadas { display: none }
+  html[data-view="api"]:has(.camadas) { background: #191822 }
+  html[data-view="terminal"]:has(.camadas) { background: #10262c }
+</style>
+<noscript><style>
+  #portfolio :is(button, .route-link, .app-links, .machine figcaption, .layer-filters) { display: none }
+  .machine canvas { pointer-events: none }
+</style></noscript>
 <title>${escape(seo.title)}</title>
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="${escape(seo.url)}">
@@ -149,16 +199,10 @@ ${meta.join('\n')}
 ${icons}
 ${styles}
 </head>
-<body>
-<script>
-  // Select the app background before the deferred module loads. With JS disabled the profile stays visible.
-  {
-    const view = new URLSearchParams(location.search).get('view')
-    if (view === 'api' || view === 'terminal') document.body.className = view
-  }
-</script>
-<div id="portfolio">${staticProfile(profile, lang)}</div>
+<body class="camadas">
+<div id="portfolio" data-language="${lang}">${portfolioHTML(createMarkup(content, true))}</div>
 <dialog aria-labelledby="dialog-title"></dialog>
+<script>${startup.outputFiles[0].text}</script>
 ${script}
 <script type="text/plain" id="licenses">${licenses.join('\n')}</script>
 </body>
@@ -170,7 +214,7 @@ ${script}
 // Prune only obsolete compiler outputs after the new pages and assets are in place.
 async function pruneAssets(directory: string, assets: ReadonlyMap<string, unknown>) {
   // Match current output basenames with or without a previous esbuild hash.
-  const unversioned = (name: string) => name.replace(/-[A-Z0-9]{8}(?=\.(?:js|css|woff2)$)/, '')
+  const unversioned = (name: string) => name.replace(/-[A-Z0-9]{8}(?=\.(?:js|css|woff2|webp)$)/, '')
   const generated = new Set(Array.from(assets.keys(), unversioned))
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isFile() && !assets.has(entry.name) && generated.has(unversioned(entry.name))) {
@@ -186,12 +230,13 @@ if (dev) {
     '.css': 'text/css; charset=utf-8',
     '.woff2': 'font/woff2',
     '.png': 'image/png',
+    '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
   }
   let assets = new Map<string, string | Uint8Array>()
   createServer(async (request, response) => {
     try {
-      const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost')
+      const { pathname } = new URL(request.url ?? '/', 'http://localhost')
       response.setHeader('Cache-Control', 'no-store')
       if (pathname === '/sitemap.xml' || pathname === '/robots.txt') {
         const files = crawlerFiles((await readPortfolio()).siteUrl)
@@ -213,10 +258,9 @@ if (dev) {
         const site = await render(await readPortfolio())
         assets = site.assets
         const englishPath = pathname.startsWith('/en/')
-        const lang = searchParams.get('lang') ?? (englishPath ? 'en' : 'pt')
         response
           .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-          .end(site.page(lang === 'en' ? 'en' : 'pt', englishPath ? '../' : './'))
+          .end(site.page(englishPath ? 'en' : 'pt', englishPath ? '../' : './'))
         return
       }
       const name = pathname.slice('/assets/'.length)

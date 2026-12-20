@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "previews": "npm run build && tsx scripts/previews.ts && npm run build",
     "dev": "tsx scripts/site.ts --dev 5177",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && tsx scripts/site.ts",

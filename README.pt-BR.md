@@ -41,6 +41,8 @@ npm run dev
 
 Use `npm run typecheck` para verificar os tipos do TypeScript. O comando `npm run build` verifica os tipos e gera o site. O `npm run test:all` também executa os testes unitários e de navegador.
 
+Depois de alterar o monitor ou o papel de parede, use `npm run previews` para atualizar as prévias nos dois temas e idiomas e recompilar o site.
+
 ---
 
 [Read in English](README.md)

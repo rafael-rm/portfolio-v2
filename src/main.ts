@@ -1,9 +1,13 @@
+import data from '../portfolio.json' with { type: 'json' }
+import type { PortfolioData } from './data.ts'
+import { appStatus } from './components/app-status.ts'
+import { mountHorizon } from './components/horizon.ts'
 import type { Scene } from './computer/scene.ts'
 import { required } from './dom.ts'
-import { createContext, type App, type Context, type DesktopAction } from './context.ts'
+import { createContext, type Context, type DesktopAction } from './context.ts'
 import { metadata } from './metadata.ts'
 import { createUI, type UI } from './components/ui.ts'
-import { mountPortfolio, renderPortfolio } from './components/portfolio.ts'
+import { renderPortfolio } from './components/portfolio.ts'
 import { connectApp, desktop } from './computer/desktop.ts'
 import {
   desktopArt,
@@ -54,19 +58,41 @@ function home(ui: UI) {
     }
   }
   const openRoute = (hash: string) => openDesktop(null, 'api', hash)
-  mountPortfolio(ui)
+  mountHorizon(required<HTMLCanvasElement>(root, '.shore'))
+  // Nothing above the fold uses JetBrains Mono. Start fetching it on approach.
+  const mono = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return
+    root.style.setProperty('--home-mono', 'Jet, monospace')
+    mono.disconnect()
+  }, { rootMargin: '0px 0px -1px' })
+  mono.observe(required(root, '#projetos'))
+  mono.observe(required(root, '.career-block'))
   const figure = required(root, '.machine')
   const canvas = required(figure, 'canvas')
+  canvas.tabIndex = 0
+  canvas.setAttribute('role', 'button')
+  canvas.setAttribute('aria-haspopup', 'dialog')
   const btn = (selector: string) => required<HTMLButtonElement>(figure, selector)
   const mechanism = btn('[data-mechanism]')
+  const preview = required(figure, '.monitor-preview')
+  const shortcuts = required(figure, '.app-links')
+  shortcuts.onclick = (event) => {
+    if (!(event.target instanceof Element) || canvas.hidden) return
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
+      return
+    const action = event.target.closest<HTMLAnchorElement>('a')?.dataset.preview
+    if ((action === 'api' || action === 'terminal') && openDesktop(figure.getBoundingClientRect(), action))
+      event.preventDefault()
+  }
 
   function useLinks(error: unknown) {
     console.warn('Desktop graphics unavailable', error)
+    preview.remove()
     updateScreen = undefined
     canvas.hidden = required(figure, 'figcaption').hidden = true
     figure.classList.remove('no-gl')
     figure.classList.add('links-only')
-    required(figure, '.app-links').hidden = false
+    shortcuts.hidden = false
     for (const link of root.querySelectorAll<HTMLAnchorElement>('.route-link')) {
       link.removeAttribute('aria-haspopup')
       link.title = ui.labels.api
@@ -75,10 +101,9 @@ function home(ui: UI) {
 
   function applyTheme(theme: HTMLButtonElement) {
     const { t } = ui
-    document.body.classList.toggle('night-mode', night)
+    document.documentElement.classList.toggle('night-mode', night)
     theme.title = night ? t('Modo claro', 'Light mode') : t('Modo escuro', 'Dark mode')
     theme.setAttribute('aria-label', theme.title)
-    theme.innerHTML = icon(night ? 'sun' : 'moon', 18)
     if (updateScreen) {
       try {
         updateScreen(getArt().screen)
@@ -102,7 +127,6 @@ function home(ui: UI) {
       'Arraste ou use as setas para girar. Home restaura o ângulo.',
       'Drag or use the arrow keys to rotate. Home resets the angle.'
     )
-    canvas.dataset.openLabel = open
     if (canvas.title) canvas.title = open
     canvas.setAttribute(
       'aria-label',
@@ -110,7 +134,9 @@ function home(ui: UI) {
         ? open
         : `${name}. ${open}. ${labels.api}, Terminal. ${rotation}`
     )
-    btn('[data-wake]').innerHTML = icon('pc', 18) + open
+    const wake = btn('[data-wake]')
+    if (wake.textContent !== open) wake.innerHTML = icon('pc', 18) + open
+    canvas.dataset.openLabel = open
     mechanism.setAttribute('aria-label', t('Inclinar', 'Tilt'))
     const theme = required<HTMLButtonElement>(root, '[data-light]')
     theme.onclick = () => toggleTheme(theme)
@@ -164,22 +190,32 @@ function home(ui: UI) {
     let art: DesktopArt | undefined
     try {
       art = getArt()
-      scene = renderer?.makeScene(canvas, art, activate, ui.reduced)
+      scene = await renderer?.makeScene(canvas, art, activate, ui.reduced)
     } catch (error) {
       if (!art) return useLinks(error)
       console.warn('3D unavailable', error)
     }
+    // The theme or language can change while the renderer is being prepared.
+    if (canvas.hidden) return
+    const latest = getArt().screen
+    if (shortcuts.contains(document.activeElement)) canvas.focus({ preventScroll: true })
+    shortcuts.hidden = true
     if (scene) {
       updateScreen = scene.setScreen
+      if (art.screen !== latest) updateScreen(latest)
       mechanism.disabled = false
+      // The first WebGL frame has been painted at the same size as the poster.
+      if (ui.reduced.matches) preview.remove()
+      else preview.animate({ opacity: [1, 0] }, 160).onfinish = () => preview.remove()
       return
     }
+    preview.remove()
     mechanism.hidden = true
     figure.classList.add('no-gl')
     canvas.setAttribute('aria-label', canvas.dataset.openLabel ?? '')
     updateScreen = drawFallback
     try {
-      drawFallback(art.screen)
+      drawFallback(latest)
     } catch (error) {
       useLinks(error)
     }
@@ -214,25 +250,20 @@ function updateMetadata({ language, profile, view, labels }: UI) {
 }
 
 async function start() {
-  let ui = createUI(createContext(window))
+  let ui = createUI(createContext(window, data as PortfolioData))
   const { root, modal, view } = ui
   const isApi = view === 'api'
   const isTerminal = view === 'terminal'
-  document.body.className = isApi ? 'api' : isTerminal ? 'terminal' : 'camadas'
   updateMetadata(ui)
   let translate: ((ui: UI) => void) | undefined
   if (isApi || isTerminal) {
     connectApp(ui)
-    const loading = ui.t('Carregando', 'Loading') + ' ' + ui.labels[view] + '…'
-    root.innerHTML = `<main><h1 class="app-loading">
-      ${ui.icon(isApi ? 'code' : 'terminal')}<span role="status">${loading}</span>
-    </h1></main>`
     try {
       if (isApi) (await import('./eggs/api.ts')).api(ui)
       else (await import('./eggs/terminal.ts')).terminal(ui)
     } catch (error) {
       console.warn('Application unavailable', error)
-      showAppError(ui, view)
+      appStatus(root, view, ui.language === 'en', true)
       return
     }
   } else {
@@ -257,7 +288,12 @@ async function start() {
     const data = el.dataset
     if ('lang' in data) return switchLanguage(ui.changeLanguage())
     const { labels, showDialog, socials, copyAddress, courses, openProject } = ui
-    if ('project' in data) openProject(Number(data.project))
+    if ('project' in data) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
+        return
+      event.preventDefault()
+      openProject(Number(data.project))
+    }
     if ('menu' in data)
       showDialog(
         `<h2 id="dialog-title">${labels.menu}</h2>${required(root, 'nav').outerHTML}${socials()}`,
@@ -280,22 +316,15 @@ async function start() {
     )
       modal.close()
   })
+  for (const control of root.querySelectorAll<HTMLButtonElement>('button[data-pending]')) {
+    control.disabled = false
+    delete control.dataset.pending
+  }
   if (!isApi && !isTerminal && location.hash) {
     document.fonts.ready.then(() =>
       document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
     )
   }
-}
-
-function showAppError({ root, t, embedded, returnLink, labels }: UI, view: App) {
-  root.innerHTML = `<main class="app-error">
-    <h1>${labels[view]}</h1>
-    <p role="alert">${t('Não foi possível carregar o programa.', 'The app could not be loaded.')}</p>
-    <button class="action" data-retry>${t('Tentar novamente', 'Try again')}</button>
-    ${embedded ? `<button data-back>${t('Voltar', 'Back')}</button>` : returnLink()}
-  </main>`
-  required(root, '[data-retry]').onclick = () => location.reload()
-  if (embedded) required(root, '[data-back]').onclick = () => parent.postMessage('minimize', '*')
 }
 
 start()

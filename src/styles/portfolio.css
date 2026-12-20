@@ -42,8 +42,7 @@
 }
 .career-block [data-credentials] span {
   font:
-    600 12px Jet,
-    monospace;
+    600 12px var(--home-mono, monospace);
   padding: 2px 7px;
   background: var(--tint);
   border-radius: 6px;
@@ -135,8 +134,7 @@
 }
 .period {
   font:
-    500 clamp(12px, 0.86vw, 14px) Jet,
-    monospace;
+    500 clamp(12px, 0.86vw, 14px) var(--home-mono, monospace);
   letter-spacing: -0.035em;
   color: var(--muted);
   margin-left: auto;
@@ -198,8 +196,7 @@
   margin: 14px 0 0;
   list-style: none;
   font:
-    550 clamp(12px, 0.87vw, 14px) Jet,
-    monospace;
+    550 clamp(12px, 0.87vw, 14px) var(--home-mono, monospace);
   color: var(--action);
 }
 .tools li {
@@ -216,8 +213,7 @@
   display: inline-flex;
   gap: 9px;
   font:
-    500 14px Jet,
-    monospace;
+    500 14px var(--home-mono, monospace);
   color: var(--muted);
   min-height: 42px;
 }
@@ -411,7 +407,7 @@
 }
 
 .camadas {
-  --paper: #f5f7fa;
+  --paper: var(--home-bg);
   --ink: #131a28;
   --action: #194ff5;
   --on-action: white;
@@ -423,15 +419,13 @@
     background 0.28s,
     color 0.28s;
 }
-.camadas.night-mode {
-  --paper: #101622;
+.night-mode .camadas {
   --ink: #eff5ff;
   --muted: #b6c4db;
   --action: #8cb3ff;
   --on-action: #0c162c;
   --surface: #161f30;
   --tint: #213451;
-  color-scheme: dark;
 }
 .camadas {
   font-family: Manrope, sans-serif;
@@ -500,6 +494,10 @@
   align-items: center;
   gap: 7px;
 }
+:root:not(.night-mode) [data-light] svg:last-child,
+.night-mode [data-light] svg:first-child {
+  display: none;
+}
 .topbar [data-light] {
   width: 42px;
   height: 42px;
@@ -534,12 +532,17 @@
   gap: clamp(18px, 2vw, 32px);
 }
 .layer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: grid;
   grid-column: 1/-1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 6%;
 }
-.layer-list button {
+.layer-list a {
+  height: 100%;
+  text-decoration: none;
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: flex-start;
@@ -550,7 +553,7 @@
   font-size: clamp(15px, 1.06vw, 18px);
   text-wrap: pretty;
 }
-.layer-list button b {
+.layer-list a b {
   display: block;
   font-size: clamp(21px, 1.6vw, 27px);
   letter-spacing: -0.04em;
@@ -570,18 +573,18 @@
     background 0.2s,
     color 0.2s;
 }
-.layer-list button > svg {
+.layer-list a > svg {
   margin-left: auto;
   transition: translate 0.2s;
 }
-.layer-list button:is(:hover, :focus-visible) b,
-.layer-list button:is(:hover, :focus-visible) > svg {
+.layer-list a:is(:hover, :focus-visible) b,
+.layer-list a:is(:hover, :focus-visible) > svg {
   color: var(--action);
 }
-.layer-list button:is(:hover, :focus-visible) > svg {
+.layer-list a:is(:hover, :focus-visible) > svg {
   translate: 2px -2px;
 }
-.layer-list button:is(:hover, :focus-visible) .pict {
+.layer-list a:is(:hover, :focus-visible) .pict {
   background: var(--action);
   color: var(--on-action);
 }
@@ -691,11 +694,11 @@
   .choices {
     margin-top: 20px;
   }
-  .layer-list button {
+  .layer-list a {
     gap: 12px;
     font-size: 14px;
   }
-  .layer-list button b {
+  .layer-list a b {
     font-size: 20px;
   }
   .section-head .route-link {
@@ -804,18 +807,79 @@
   opacity: 0.68;
   mask-image: radial-gradient(ellipse, black 29%, transparent 73%);
 }
+.monitor-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--aspect);
+  min-height: 0;
+  container-type: size;
+}
+.machine.links-only .monitor-stage {
+  container-type: normal;
+  aspect-ratio: auto;
+}
+/* Anchor the shortcuts to the visible 730 × 640 poster, excluding letterboxing. */
+.machine:not(.links-only) .app-links {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100cqw, 114.0625cqh);
+  aspect-ratio: 730 / 640;
+  pointer-events: none;
+}
+.machine:not(.links-only) .app-links a {
+  position: absolute;
+  pointer-events: auto;
+  left: 13%;
+  top: 10%;
+  width: 17%;
+  height: 14%;
+  padding: 0;
+  background: none;
+  font-size: 0;
+  border-radius: 12%;
+}
+.machine:not(.links-only) .app-links a + a {
+  top: 24.5%;
+}
+.machine:not(.links-only) .app-links svg {
+  display: none;
+}
+.machine:not(.links-only) .app-links a:is(:hover, :focus-visible) {
+  background: #ffffff24;
+  outline: 1px solid #ffffff88;
+  outline-offset: 0;
+}
+.machine canvas,
+.monitor-preview {
+  mask-image:
+    linear-gradient(90deg, transparent, black 4% 96%, transparent),
+    linear-gradient(transparent, black 3% 97%, transparent);
+  mask-composite: intersect;
+  border-radius: 22px;
+}
+.monitor-preview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: center / contain no-repeat url(../assets/monitor-pt-light.webp);
+}
+.night-mode .monitor-preview {
+  background-image: url(../assets/monitor-pt-dark.webp);
+}
+:lang(en) > .monitor-preview {
+  background-image: url(../assets/monitor-en-light.webp);
+}
+.night-mode :lang(en) > .monitor-preview {
+  background-image: url(../assets/monitor-en-dark.webp);
+}
 .machine canvas {
   width: 100%;
   display: block;
   cursor: grab;
   touch-action: pan-y;
-  mask-image:
-    linear-gradient(90deg, transparent, black 4% 96%, transparent),
-    linear-gradient(transparent, black 3% 97%, transparent);
-  mask-composite: intersect;
-  aspect-ratio: var(--aspect);
+  height: 100%;
   outline-offset: -8px;
-  border-radius: 22px;
 }
 .layer-hero .machine figcaption {
   display: flex;
@@ -832,7 +896,8 @@
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   top: calc(100% + 8px);
   padding: 5px;
-  gap: 3px;
+  --control-gap: 3px;
+  gap: var(--control-gap);
   font-size: 14px;
   white-space: nowrap;
   box-shadow: 0 6px 22px #0b235609;
@@ -840,7 +905,8 @@
 .layer-hero .machine figcaption button {
   border-radius: 40px;
   min-height: 42px;
-  padding: 9px 14px;
+  --wake-padding: 14px;
+  padding: 9px var(--wake-padding);
   font-weight: 670;
 }
 .layer-hero .machine figcaption [data-mechanism] {
@@ -883,13 +949,22 @@
   border-radius: 12px;
   font-weight: 650;
 }
-.machine.no-gl {
-  width: 95%;
-  padding-bottom: 13%;
+/* Fit the flat monitor and its stand inside the same stage as the WebGL view. */
+.machine.no-gl .monitor-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.machine.no-gl canvas,
+.machine.no-gl .monitor-stage::after {
+  flex: none;
+  width: min(96cqw, 130cqh);
+  transform: perspective(1100px) rotateY(-24deg) rotateZ(6deg) scale(0.88);
 }
 .machine.no-gl canvas {
-  aspect-ratio: auto;
-  transform: perspective(1100px) rotateY(-24deg) rotateZ(6deg) scale(0.88);
+  height: auto;
+  aspect-ratio: 1440 / 850;
   transform-origin: 50% 100%;
   border: 10px solid #222939;
   box-shadow:
@@ -898,28 +973,24 @@
   mask-image: none;
   cursor: pointer;
 }
-.machine.no-gl::after {
+.machine.no-gl .monitor-stage::after {
   content: '';
-  position: absolute;
-  top: 83%;
-  left: 0;
+  aspect-ratio: 7;
   background: #96a2b9;
-  width: 100%;
-  height: 17%;
   pointer-events: none;
-  transform: perspective(1100px) rotateY(-24deg) rotateZ(6deg) scale(0.88);
   transform-origin: 50% 0;
   clip-path: polygon(44% 0, 56% 0, 57% 84%, 69% 91%, 69% 100%, 31% 100%, 31% 91%, 43% 84%);
 }
-.machine.no-gl figcaption {
-  margin-top: 14px;
+.machine.no-gl [data-wake] {
+  /* Absorb the hidden tilt control without moving the bar. */
+  padding-inline: calc(var(--wake-padding) + (42px + var(--control-gap)) / 2);
 }
 @media (max-width: 1070px) {
   .layer-hero .machine figcaption {
     font-size: 13px;
   }
   .layer-hero .machine figcaption button {
-    padding-inline: 10px;
+    --wake-padding: 10px;
   }
   .camadas .machine {
     width: 106%;
@@ -929,10 +1000,10 @@
 @media (max-width: 850px) {
   .layer-hero .machine figcaption {
     font-size: 12px;
-    gap: 1px;
+    --control-gap: 1px;
   }
   .layer-hero .machine figcaption button {
-    padding-inline: 7px;
+    --wake-padding: 7px;
     gap: 5px;
   }
 }
@@ -946,22 +1017,7 @@
     width: min(107%, clamp(292px, 42svh, 460px));
     transform: none;
   }
-  .machine canvas {
-    min-height: 0;
-    height: 100%;
-  }
-  .machine.no-gl {
-    padding-bottom: 0;
-    grid-template-rows: minmax(0, 5fr) 1fr auto;
-  }
-  .machine.no-gl canvas {
-    width: auto;
-    max-width: 100%;
-    justify-self: center;
-  }
-  .machine.no-gl::after {
-    position: static;
-    grid-row: 2;
+  .monitor-stage {
     height: 100%;
   }
   .layer-hero .machine figcaption {
@@ -971,7 +1027,7 @@
     font-size: 13px;
   }
   .layer-hero .machine figcaption button {
-    padding-inline: 9px;
+    --wake-padding: 9px;
   }
 }
 @media (max-width: 390px) {
@@ -980,7 +1036,7 @@
     padding: 4px;
   }
   .layer-hero .machine figcaption button {
-    padding-inline: 7px;
+    --wake-padding: 7px;
   }
 }
 @media (min-width: 1850px) {
@@ -990,4 +1046,16 @@
   .layer-hero .machine figcaption button {
     min-height: 46px;
   }
+}
+
+.camadas [data-pending] {
+  cursor: progress;
+  pointer-events: none;
+}
+.home-retry {
+  display: block;
+  margin: 0 auto;
+  padding: 10px;
+  color: var(--action);
+  text-decoration: underline;
 }
