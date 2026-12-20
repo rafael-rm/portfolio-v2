@@ -1,7 +1,7 @@
 // This small inline entry runs before the network-dependent application module.
 import { applyProjectFilter } from './components/portfolio.ts'
 import { appStatus } from './components/app-status.ts'
-import { preparePreview } from './components/preview.ts'
+import { preparePreview, showComputerLinks, type MonitorPreview } from './components/preview.ts'
 import { connectApp } from './computer/desktop.ts'
 import { required } from './dom.ts'
 
@@ -24,13 +24,17 @@ if (view === 'api' || view === 'terminal') {
 }
 
 // A missing entry point (including a failed static import) cannot handle its own error.
-document.addEventListener('error', (event) => {
+document.addEventListener('error', async (event) => {
   if (!(event.target instanceof HTMLScriptElement) || !event.target.hasAttribute('data-entry'))
     return
   if (view === 'api' || view === 'terminal') {
     appStatus(root, view, english, true)
     return
   }
+  const figure = required(root, '.machine')
+  const preview = required<MonitorPreview>(figure, '.monitor-preview')
+  while (preview.pendingPress) await preview.pendingPress
+  showComputerLinks(figure)
   const retry = document.createElement('button')
   retry.className = 'home-retry'
   retry.textContent = english

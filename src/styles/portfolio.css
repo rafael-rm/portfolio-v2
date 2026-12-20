@@ -824,6 +824,10 @@
 }
 /* Anchor the shortcuts to the visible 730 × 640 poster, excluding letterboxing. */
 .monitor-preview[data-ready] + .app-links {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   margin: auto;
   width: min(100cqw, 114.0625cqh);
   aspect-ratio: 730 / 640;
@@ -936,16 +940,45 @@
 .layer-hero .machine [data-wake]:hover svg {
   color: inherit;
 }
+.monitor-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.monitor-loading svg {
+  color: var(--action);
+}
+.monitor-loading circle {
+  animation: boot-dot 1.2s ease-in-out infinite;
+}
+.monitor-loading circle:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.monitor-loading circle:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes boot-dot {
+  0%, 60%, 100% { opacity: 0.28; }
+  30% { opacity: 1; }
+}
+.monitor-stage:has(.monitor-preview:not([data-ready])) canvas {
+  visibility: hidden;
+}
 .monitor-preview:not([data-ready]) {
   opacity: 0;
 }
-.monitor-preview + .app-links {
-  position: absolute;
-  inset: 0;
-  align-content: center;
-  pointer-events: none;
-}
+/* Standalone buttons are a fallback, never a loading state. */
 .app-links {
+  display: none;
+}
+.machine.links-only .app-links {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;

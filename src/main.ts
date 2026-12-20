@@ -1,7 +1,7 @@
 import data from '../portfolio.json' with { type: 'json' }
 import type { PortfolioData } from './data.ts'
 import { appStatus } from './components/app-status.ts'
-import type { MonitorPreview } from './components/preview.ts'
+import { showComputerLinks, type MonitorPreview } from './components/preview.ts'
 import { mountHorizon } from './components/horizon.ts'
 import type { Scene } from './computer/scene.ts'
 import { required } from './dom.ts'
@@ -88,12 +88,8 @@ function home(ui: UI) {
 
   function useLinks(error: unknown) {
     console.warn('Desktop graphics unavailable', error)
-    preview.remove()
     updateScreen = undefined
-    canvas.hidden = required(figure, 'figcaption').hidden = true
-    figure.classList.remove('no-gl')
-    figure.classList.add('links-only')
-    shortcuts.hidden = false
+    showComputerLinks(figure)
     for (const link of root.querySelectorAll<HTMLAnchorElement>('.route-link')) {
       link.removeAttribute('aria-haspopup')
       link.title = ui.labels.api
@@ -213,7 +209,7 @@ function home(ui: UI) {
       if (art.screen !== latest) updateScreen(latest)
       mechanism.disabled = false
       // The first WebGL frame has been painted at the same size as the poster.
-      if (ui.reduced.matches) preview.remove()
+      if (ui.reduced.matches || !preview.hasAttribute('data-ready')) preview.remove()
       else preview.animate({ opacity: [1, 0] }, 160).onfinish = () => preview.remove()
       return
     }

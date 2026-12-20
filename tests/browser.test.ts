@@ -910,6 +910,7 @@ test('Os atalhos da prévia respondem antes do 3D, que inicia automaticamente', 
       }
       await page.locator('[data-light]').click()
       await page.locator('[data-lang]').click()
+      await page.locator('.monitor-preview[data-ready]').waitFor()
       await page.locator('[data-preview=terminal]').press('Enter')
       await page.frameLocator('iframe[src*="view=terminal"]').locator('#command').waitFor()
       // Keep the dialog open until the launcher that opened it disappears.
@@ -928,16 +929,21 @@ test('Os atalhos da prévia respondem antes do 3D, que inicia automaticamente', 
   }
 })
 
-async function holdPreviewAssets(page: Page) {
-  const image = Promise.withResolvers<void>()
-  const scene = Promise.withResolvers<void>()
-  for (const [pattern, gate] of [['*.webp', image], ['scene-*.js', scene]] as const) {
-    await page.route('**/assets/' + pattern, async (route) => {
-      await gate.promise
-      await route.fallback()
-    })
+async function holdAsset(page: Page, pattern: string) {
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/assets/' + pattern, async (route) => {
+    await gate.promise
+    await route.fallback()
+  })
+  return gate
+}
+
+async function waitForFirstFrame(page: Page) {
+  if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
+    const canvas = page.locator('.machine canvas[data-render="3d"]')
+    await canvas.waitFor()
+    assert.equal(await canvas.evaluate((el) => getComputedStyle(el).opacity), '0')
   }
-  return { image, scene }
 }
 
 async function pressPreview(target: Locator, session?: CDPSession) {
@@ -963,18 +969,31 @@ test('O atalho pressionado continua no lugar até o clique ou o fim do toque', a
     const page = await openPage(t, touch ? 412 : 1366, { isMobile: touch })
     const session = touch ? await page.context().newCDPSession(page) : undefined
     await serveSite(page)
-    const { image, scene } = await holdPreviewAssets(page)
+    const image = await holdAsset(page, '*.webp')
+    const scene = await holdAsset(page, 'scene-*.js')
     try {
       await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
       await page.locator('[data-wake]:enabled').waitFor()
       await page.evaluate(() => document.fonts.ready)
-      const releaseAPI = await pressPreview(page.locator('[data-preview=api]'), session)
+      const loading = page.locator('.monitor-loading')
+      await loading.waitFor()
+      assert.equal(await loading.innerText(), 'Iniciando…')
+      assert.equal(await loading.evaluate((el) => el.getAnimations({ subtree: true }).length), 0)
+      assert(await page.locator('.app-links').isHidden())
+      assert(await page.locator('.machine canvas').isHidden())
+      const stage = page.locator('.monitor-stage')
+      const initial = await bounds(stage)
       image.resolve()
-      await page.waitForLoadState('load')
+      await page.locator('.monitor-preview[data-ready]').waitFor()
+      assert(await loading.isHidden())
+      assert.deepEqual(await bounds(stage), initial)
+      assert(await page.locator('.machine canvas').isVisible())
+      const api = page.locator('[data-preview=api]')
+      assert(await api.locator('svg').isHidden())
+      const releaseAPI = await pressPreview(api, session)
       await releaseAPI()
       await page.frameLocator('iframe[src*="view=api"]').locator('.endpoint').waitFor()
       await page.locator('[data-control=exit]').click()
-      await page.locator('.monitor-preview[data-ready]').waitFor()
 
       // A cancelled gesture must not start an app or leave the preview locked.
       const terminal = page.locator('[data-preview=terminal]')
@@ -985,11 +1004,7 @@ test('O atalho pressionado continua no lugar até o clique ou o fim do toque', a
       }
       const releaseTerminal = await pressPreview(terminal, session)
       scene.resolve()
-      if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
-        const canvas = page.locator('.machine canvas[data-render="3d"]')
-        await canvas.waitFor()
-        assert.equal(await canvas.evaluate((el) => getComputedStyle(el).opacity), '0')
-      }
+      await waitForFirstFrame(page)
       await releaseTerminal()
       await page.frameLocator('iframe[src*="view=terminal"]').locator('#command').waitFor()
       await page.locator('.app-links').waitFor({ state: 'hidden' })
@@ -1008,8 +1023,7 @@ test('A transição para o 3D mantém cliques e toques no monitor sem ativar arr
     const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))
     if (!webgl) return t.skip('WebGL 2 indisponível')
     await serveSite(page)
-    const { image, scene } = await holdPreviewAssets(page)
-    image.resolve()
+    const scene = await holdAsset(page, 'scene-*.js')
     try {
       await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
       await page.locator('.monitor-preview[data-ready]').waitFor()
@@ -1056,8 +1070,7 @@ test('A falha do Canvas 2D preserva o atalho pressionado até o toque abrir o Te
   const session = await page.context().newCDPSession(page)
   await serveSite(page)
   await disableCanvas2D(page)
-  const { image, scene } = await holdPreviewAssets(page)
-  image.resolve()
+  const scene = await holdAsset(page, 'scene-*.js')
   try {
     await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
     await page.locator('.monitor-preview[data-ready]').waitFor()
@@ -1077,9 +1090,10 @@ test('A falha do Canvas 2D preserva o atalho pressionado até o toque abrir o Te
 test('O alvo do toque permanece até o clique, mesmo com um quadro após pointerup', async (t) => {
   const page = await openPage(t, 412, { isMobile: true })
   await serveSite(page)
-  const { image, scene } = await holdPreviewAssets(page)
+  const scene = await holdAsset(page, 'scene-*.js')
   try {
     await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+    await page.locator('.monitor-preview[data-ready]').waitFor()
     await page.locator('[data-wake]:enabled').waitFor()
     await page.evaluate(() => document.fonts.ready)
     const link = page.locator('[data-preview=api]')
@@ -1087,8 +1101,8 @@ test('O alvo do toque permanece até o clique, mesmo com um quadro após pointer
     const point = { clientX: x + width / 2, clientY: y + height / 2 }
     const touch = { ...point, pointerId: 2, pointerType: 'touch', button: 0, isPrimary: true }
     await link.dispatchEvent('pointerdown', touch)
-    image.resolve()
-    await page.waitForLoadState('load')
+    scene.resolve()
+    await waitForFirstFrame(page)
     await link.dispatchEvent('pointerup', touch)
     // Force the order that intermittently occurs with native touch input.
     await page.evaluate(async () => {
@@ -1102,17 +1116,17 @@ test('O alvo do toque permanece até o clique, mesmo com um quadro após pointer
     }, point)
     await page.frameLocator('iframe[src*="view=api"]').locator('.endpoint').waitFor()
   } finally {
-    image.resolve()
     scene.resolve()
   }
 })
 
-test('O botão do meio mantém a navegação nativa do Terminal quando a prévia chega', async (t) => {
+test('O botão do meio mantém a navegação nativa do Terminal quando o 3D chega', async (t) => {
   const page = await openPage(t)
   await serveSite(page)
-  const { image, scene } = await holdPreviewAssets(page)
+  const scene = await holdAsset(page, 'scene-*.js')
   try {
     await page.goto(web + 'portfolio/', { waitUntil: 'domcontentloaded' })
+    await page.locator('.monitor-preview[data-ready]').waitFor()
     await page.locator('[data-wake]:enabled').waitFor()
     await page.evaluate(() => document.fonts.ready)
     const link = page.locator('[data-preview=terminal]')
@@ -1127,15 +1141,14 @@ test('O botão do meio mantém a navegação nativa do Terminal quando a prévia
     const rect = await bounds(link)
     await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
     await page.mouse.down({ button: 'middle' })
-    image.resolve()
-    await page.waitForLoadState('load')
+    scene.resolve()
+    await waitForFirstFrame(page)
     assert.deepEqual(await bounds(link), rect)
     await page.mouse.up({ button: 'middle' })
     assert.equal(await link.getAttribute('data-aux-target'), '')
     assert(await page.locator('.workspace').isHidden())
-    await page.locator('.monitor-preview[data-ready]').waitFor()
+    await page.locator('.app-links').waitFor({ state: 'hidden' })
   } finally {
-    image.resolve()
     scene.resolve()
   }
 })
@@ -1173,31 +1186,28 @@ test('Ao fechar a prévia em tela baixa, o foco retorna a um botão visível', a
   }
 })
 
-test('Sem a imagem do monitor os atalhos continuam visíveis até o 3D carregar', async (t) => {
-  const page = await openPage(t, 360)
-  const requests = await serveSite(page, (file) => file.endsWith('.webp'))
-  const scene = Promise.withResolvers<void>()
-  await page.route('**/assets/scene-*.js', async (route) => {
-    await scene.promise
-    await route.fallback()
-  })
-  try {
-    await page.goto(web + 'portfolio/')
-    assert(requests.some((file) => file.endsWith('.webp')))
-    const shortcuts = page.locator('[data-preview]')
-    assert.equal(await shortcuts.count(), 2)
-    for (const link of await shortcuts.all()) {
-      assert(await link.locator('svg').isVisible())
-      assert(await link.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) > 0))
+test('A falha da imagem mantém o indicador até o monitor 2D ou 3D ficar pronto', async (t) => {
+  for (const fallback of [false, true]) {
+    const page = await openPage(t, 360, { isMobile: true, reducedMotion: 'no-preference' })
+    if (fallback) await noWebGL(page)
+    const requests = await serveSite(page, (file) => file.endsWith('.webp'))
+    const scene = await holdAsset(page, 'scene-*.js')
+    const loading = page.locator('.monitor-loading')
+    try {
+      await page.goto(web + 'portfolio/en/')
+      assert(requests.some((file) => file.endsWith('.webp')))
+      await loading.waitFor()
+      assert.equal(await loading.innerText(), 'Starting up…')
+      assert(await loading.evaluate((el) => el.getAnimations({ subtree: true }).length > 0))
+      assert(await page.locator('.app-links').isHidden())
+    } finally {
+      scene.resolve()
     }
-    await page.locator('[data-preview=api]').tap()
-    await page.frameLocator('iframe').locator('.endpoint').waitFor()
-    await page.locator('[data-control=exit]').click()
-  } finally {
-    scene.resolve()
+    await page.locator('.monitor-preview').waitFor({ state: 'detached' })
+    assert(await loading.isHidden())
+    assert(await page.locator('.app-links').isHidden())
+    assert(await page.locator('.machine canvas').isVisible())
   }
-  await page.locator('.monitor-preview').waitFor({ state: 'detached' })
-  assert(await page.locator('.app-links').isHidden())
 })
 
 test('A chegada do módulo ou da fonte não desfaz a rolagem depois de Projetos', async (t) => {
@@ -1360,6 +1370,9 @@ test('A home mantém os links e oferece recuperação se o módulo principal fal
   await serveSite(page, (file) => file.startsWith('assets/main-') && file.endsWith('.js'))
   await page.goto(web + 'portfolio/')
   assert(await page.locator('.home-retry').isVisible())
+  assert(await page.locator('.monitor-loading').isHidden())
+  assert(await page.locator('.machine.links-only [data-preview=api] svg').isVisible())
+  assert(await page.locator('.machine.links-only [data-preview=terminal] svg').isVisible())
   assert.equal(await page.locator('#portfolio button:enabled:not(.home-retry)').count(), 0)
   assert(await page.locator('.choices a[href="#projetos"]').isVisible())
   await page.locator('[data-preview=api]').click()
@@ -1423,6 +1436,8 @@ test('Links diretos abrem API e Terminal mesmo sem desenho 2D', async (t) => {
   const site = web + 'portfolio/en/'
   await p.goto(site)
   await p.locator('.machine.links-only .app-links a').first().waitFor()
+  assert(await p.locator('.monitor-loading').isHidden())
+  assert.equal(await p.locator('.app-links a:visible').count(), 2)
   assert(await p.locator('.machine figcaption').isHidden())
   await p.locator('.topbar [data-light]').tap()
   assert(await p.locator('html.night-mode').count())

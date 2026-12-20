@@ -1,4 +1,4 @@
-import { isDrag } from '../dom.ts'
+import { isDrag, required } from '../dom.ts'
 
 // The inline script and the async renderer share this DOM node, even when
 // a visitor presses a shortcut before the renderer has loaded.
@@ -61,14 +61,29 @@ function keepTargetStable(preview: MonitorPreview, stage: HTMLElement) {
   })
 }
 
-// Keep real, visible links until the exact image used by CSS has loaded.
-// This also works when the application module never arrives.
+export function showComputerLinks(figure: HTMLElement) {
+  figure.querySelector('.monitor-preview')?.remove()
+  required(figure, 'canvas').hidden = true
+  required(figure, 'figcaption').hidden = true
+  figure.classList.remove('no-gl')
+  figure.classList.add('links-only')
+  required(figure, '.app-links').hidden = false
+}
+
+// Enable the clickable regions only when the matching poster is visible.
 export function preparePreview(preview: MonitorPreview, stage: HTMLElement) {
   keepTargetStable(preview, stage)
   const image = new Image()
+  const loading = required(stage, '.monitor-loading')
+  let delay: number | undefined
+  function stopLoading() {
+    window.clearTimeout(delay)
+    loading.hidden = true
+  }
   const changes = new MutationObserver(refresh)
   function refresh() {
     if (!preview.isConnected) {
+      stopLoading()
       changes.disconnect()
       return
     }
@@ -77,16 +92,24 @@ export function preparePreview(preview: MonitorPreview, stage: HTMLElement) {
     const src = background.slice(5, -2)
     if (image.src === src) return
     preview.removeAttribute('data-ready')
+    stopLoading()
+    delay = window.setTimeout(() => {
+      required(loading, 'span').textContent =
+        document.documentElement.lang === 'en' ? 'Starting up…' : 'Iniciando…'
+      loading.hidden = false
+    }, 300)
     if (src) image.src = src
   }
   image.onload = async () => {
     const src = image.src
     while (preview.pendingPress) await preview.pendingPress
-    if (preview.isConnected && image.src === src && image.naturalWidth)
+    if (preview.isConnected && image.src === src && image.naturalWidth) {
+      stopLoading()
       preview.setAttribute('data-ready', '')
+    }
   }
   image.onerror = () => preview.removeAttribute('data-ready')
   changes.observe(document.documentElement, { attributeFilter: ['class', 'lang'] })
-  changes.observe(preview.parentElement!, { childList: true })
+  changes.observe(stage, { childList: true })
   refresh()
 }

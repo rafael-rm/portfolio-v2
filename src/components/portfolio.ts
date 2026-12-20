@@ -15,6 +15,18 @@ export function portfolioHTML(ui: Markup) {
         <figure class="machine" data-device="linha">
           <div class="monitor-stage">
             <canvas></canvas>
+            <span class="monitor-loading" role="status" hidden>
+              <svg width="52" height="42" viewBox="0 0 52 42" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="48" height="31" rx="5" fill="var(--tint)" stroke="currentColor" stroke-width="2"/>
+                <path d="M26 33v7M17 40h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <g fill="currentColor">
+                  <circle cx="17" cy="17.5" r="2.25"/>
+                  <circle cx="26" cy="17.5" r="2.25"/>
+                  <circle cx="35" cy="17.5" r="2.25"/>
+                </g>
+              </svg>
+              <span></span>
+            </span>
             <span class="monitor-preview" aria-hidden="true"></span>
             <div class="app-links">${appLinks}</div>
           </div>
